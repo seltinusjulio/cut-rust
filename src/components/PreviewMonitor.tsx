@@ -1,0 +1,547 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Grid2x2,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  SplitSquareHorizontal,
+} from 'lucide-react';
+import type {
+  Clip,
+  RcPlugin,
+  PreviewQuality,
+  ProjectDocument,
+  TransformConfig,
+} from '../types/editor';
+import type { Translations } from '../data/i18n';
+import { RESOLUTION_PRESETS } from '../data/presets';
+import {
+  computeRgbHistogram,
+  getPreviewCanvasDimensions,
+  renderFrameToCanvas,
+  type MediaElementCache,
+  type RgbHistogramBins,
+} from '../engine/canvasRenderer';
+import { clamp, formatTimecode, roundPrecision } from '../engine/timecode';
+
+interface PreviewMonitorProps {
+  project: ProjectDocument;
+  plugins: RcPlugin[];
+  selectedClip: Clip | null;
+  currentTime: number;
+  totalDuration: number;
+  isPlaying: boolean;
+  playbackRate: number;
+  lutSplitEnabled: boolean;
+  onToggleLutSplit: () => void;
+  onTogglePlay: () => void;
+  onSeek: (time: number) => void;
+  onStepFrame: (deltaFrames: number) => void;
+  onChangePreviewQuality: (q: PreviewQuality) => void;
+  onToggleSafeGuides: () => void;
+  onUpdateClipTransform: (clipId: string, patch: Partial<TransformConfig>) => void;
+  onDropMediaOnMonitor: (mediaId: string) => void;
+  onDropLutOnMonitor: (lutId: string) => void;
+  onHistogramChange: (data: RgbHistogramBins) => void;
+  canvasRef: React.RefObject<HTMLCanvasElement | null>;
+  mediaCacheRef: React.RefObject<MediaElementCache>;
+  t: Translations;
+}
+
+export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
+  project,
+  plugins,
+  selectedClip,
+  currentTime,
+  totalDuration,
+  isPlaying,
+  playbackRate,
+  lutSplitEnabled,
+  onToggleLutSplit,
+  onTogglePlay,
+  onSeek,
+  onStepFrame,
+  onChangePreviewQuality,
+  onToggleSafeGuides,
+  onUpdateClipTransform,
+  onDropMediaOnMonitor,
+  onDropLutOnMonitor,
+  onHistogramChange,
+  canvasRef,
+  mediaCacheRef,
+  t,
+}) => {
+  const [lutSplitRatio, setLutSplitRatio] = useState(0.5);
+  const [monitorDropActive, setMonitorDropActive] = useState(false);
+  const [dragAxisSnap, setDragAxisSnap] = useState<{ x: boolean; y: boolean }>({
+    x: false,
+    y: false,
+  });
+  const [isDraggingTransform, setIsDraggingTransform] = useState(false);
+
+  const stageBoxRef = useRef<HTMLDivElement>(null);
+  const previewStageRef = useRef<HTMLDivElement>(null);
+  const lastHistTsRef = useRef(0);
+
+  const resolution =
+    RESOLUTION_PRESETS.find((r) => r.id === project.settings.resolutionId) ??
+    RESOLUTION_PRESETS[0];
+  const { width: canvasWidth, height: canvasHeight } = getPreviewCanvasDimensions(
+    resolution,
+    project.settings.previewQuality
+  );
+
+  // Whether the selected video/text clip is currently visible at playhead and directly draggable
+  const canDirectManipulate = useMemo(() => {
+    if (!selectedClip || selectedClip.type === 'color') return false;
+    return (
+      currentTime >= selectedClip.startTime &&
+      currentTime <= selectedClip.startTime + selectedClip.duration
+    );
+  }, [selectedClip, currentTime]);
+
+  const shouldComputeHistogram = selectedClip?.type === 'color';
+
+  // Preload project media into cache and render on-demand
+  useEffect(() => {
+    const cache = mediaCacheRef.current;
+    let mounted = true;
+
+    const triggerDraw = () => {
+      if (!mounted) return;
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+
+      renderFrameToCanvas(
+        ctx,
+        canvasWidth,
+        canvasHeight,
+        project,
+        currentTime,
+        cache,
+        plugins,
+        isPlaying,
+        lutSplitEnabled ? lutSplitRatio : null
+      );
+
+      if (shouldComputeHistogram) {
+        const now = performance.now();
+        if (!isPlaying || now - lastHistTsRef.current > 120) {
+          lastHistTsRef.current = now;
+          onHistogramChange(computeRgbHistogram(ctx, canvasWidth, canvasHeight));
+        }
+      }
+    };
+
+    for (const asset of project.media) {
+      if (asset.kind === 'image' && !cache.images.has(asset.id)) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => triggerDraw();
+        img.src = asset.url;
+        cache.images.set(asset.id, img);
+      } else if (asset.kind === 'video' && !cache.videos.has(asset.id)) {
+        const vid = document.createElement('video');
+        vid.muted = true;
+        vid.playsInline = true;
+        vid.preload = 'auto';
+        vid.src = asset.url;
+        vid.onloadeddata = () => triggerDraw();
+        cache.videos.set(asset.id, vid);
+      }
+    }
+
+    triggerDraw();
+    return () => {
+      mounted = false;
+    };
+  }, [
+    project,
+    plugins,
+    currentTime,
+    isPlaying,
+    canvasWidth,
+    canvasHeight,
+    lutSplitEnabled,
+    lutSplitRatio,
+    shouldComputeHistogram,
+    onHistogramChange,
+    canvasRef,
+    mediaCacheRef,
+  ]);
+
+  // Non-passive native wheel listener for frame-accurate scrub & Ctrl+Wheel clip scaling
+  useEffect(() => {
+    const el = previewStageRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if ((e.ctrlKey || e.metaKey) && selectedClip && selectedClip.type !== 'color') {
+        const deltaScale = e.deltaY < 0 ? 4 : -4;
+        const nextScale = roundPrecision(
+          clamp(selectedClip.transform.scale + deltaScale, 10, 300),
+          1
+        );
+        onUpdateClipTransform(selectedClip.id, { scale: nextScale });
+        return;
+      }
+      const frames = (e.deltaY > 0 ? 1 : -1) * (e.shiftKey ? 5 : 1);
+      onStepFrame(frames);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [selectedClip, onUpdateClipTransform, onStepFrame]);
+
+  // Direct canvas drag for selected video/text transform X/Y with magnetic center snap
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canDirectManipulate || !selectedClip) return;
+    if ((e.target as HTMLElement).dataset.role === 'lut-split-handle') return;
+    if ((e.target as HTMLElement).dataset.role === 'scale-handle') return;
+
+    const box = stageBoxRef.current?.getBoundingClientRect();
+    if (!box || box.height <= 0) return;
+
+    e.preventDefault();
+    setIsDraggingTransform(true);
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    const origX = selectedClip.transform.x;
+    const origY = selectedClip.transform.y;
+    const pxToModel = 1080 / box.height;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = (ev.clientX - startClientX) * pxToModel;
+      const dy = (ev.clientY - startClientY) * pxToModel;
+      let nextX = roundPrecision(clamp(origX + dx, -1920, 1920), 1);
+      let nextY = roundPrecision(clamp(origY + dy, -1080, 1080), 1);
+      const snapX = Math.abs(nextX) < 12;
+      const snapY = Math.abs(nextY) < 12;
+      if (snapX) nextX = 0;
+      if (snapY) nextY = 0;
+      setDragAxisSnap({ x: snapX, y: snapY });
+      onUpdateClipTransform(selectedClip.id, { x: nextX, y: nextY });
+    };
+
+    const onUp = () => {
+      setIsDraggingTransform(false);
+      setDragAxisSnap({ x: false, y: false });
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  // Corner scale handle drag
+  const handleScaleHandleDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canDirectManipulate || !selectedClip) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const startX = e.clientX;
+    const startScale = selectedClip.transform.scale;
+
+    const onMove = (ev: PointerEvent) => {
+      const deltaPct = (ev.clientX - startX) * 0.45;
+      const nextScale = roundPrecision(clamp(startScale + deltaPct, 10, 300), 1);
+      onUpdateClipTransform(selectedClip.id, { scale: nextScale });
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  // Draggable vertical LUT Before/After wipe bar
+  const handleSplitPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const box = stageBoxRef.current?.getBoundingClientRect();
+    if (!box || box.width <= 0) return;
+
+    const updateSplit = (clientX: number) => {
+      const ratio = clamp((clientX - box.left) / box.width, 0.05, 0.95);
+      setLutSplitRatio(roundPrecision(ratio, 3));
+    };
+
+    updateSplit(e.clientX);
+    const onMove = (ev: PointerEvent) => updateSplit(ev.clientX);
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  return (
+    <section
+      aria-label="Video Preview Monitor"
+      className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#E6E6E6] dark:bg-[#111111]"
+    >
+      {/* Monitor Top Utility Strip */}
+      <div className="h-8 shrink-0 px-3 flex items-center justify-between gap-3 border-b border-[#D6D6D6] dark:border-[#242424] bg-[#EFEFEF] dark:bg-[#161616] select-none">
+        <div className="flex items-center gap-2 text-[11px] text-[#555555] dark:text-[#8E8E8E] font-mono-tabular truncate">
+          <span className="font-semibold text-[#181818] dark:text-[#E2E2E2]">
+            {resolution.width}×{resolution.height}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>{resolution.aspectLabel}</span>
+          <span aria-hidden="true">·</span>
+          <span>{project.settings.fps} fps</span>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Lightweight Proxy Quality Selector */}
+          <div
+            role="group"
+            aria-label={t.previewProxyLabel}
+            className="flex items-center gap-0.5 p-0.5 rounded bg-[#E0E0E0] dark:bg-[#1E1E1E] border border-[#CCCCCC] dark:border-[#2B2B2B]"
+          >
+            {(
+              [
+                { id: 'quarter', label: t.proxyQuarter },
+                { id: 'half', label: t.proxyHalf },
+                { id: 'full', label: t.proxyFull },
+              ] as Array<{ id: PreviewQuality; label: string }>
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChangePreviewQuality(opt.id)}
+                className={`px-2 py-0.5 rounded-xs text-[10px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  project.settings.previewQuality === opt.id
+                    ? 'bg-white dark:bg-[#2F2F2F] text-[#111111] dark:text-[#F0F0F0]'
+                    : 'text-[#606060] dark:text-[#8E8E8E] hover:text-[#111111] dark:hover:text-[#DCDCDC]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Before/After LUT Split Wipe Toggle */}
+          <button
+            type="button"
+            onClick={onToggleLutSplit}
+            aria-pressed={lutSplitEnabled}
+            aria-label={t.compareLut}
+            title={`${t.compareLut} (Shift+D)`}
+            className={`flex items-center gap-1 px-2 py-1 rounded-xs text-[10px] font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+              lutSplitEnabled
+                ? 'border-[#E59A3C] bg-[#E59A3C]/15 text-[#9C5C0E] dark:text-[#E59A3C]'
+                : 'border-[#CCCCCC] dark:border-[#2B2B2B] text-[#555555] dark:text-[#969696] hover:text-[#111111] dark:hover:text-[#E0E0E0]'
+            }`}
+          >
+            <SplitSquareHorizontal className="w-3 h-3" />
+            <span className="hidden md:inline">{t.compareLut}</span>
+          </button>
+
+          {/* Safe Area Guides Toggle */}
+          <button
+            type="button"
+            onClick={onToggleSafeGuides}
+            aria-pressed={project.settings.showSafeGuides}
+            aria-label={t.safeGuides}
+            title={`${t.safeGuides} (G)`}
+            className={`flex items-center gap-1 px-2 py-1 rounded-xs text-[10px] font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+              project.settings.showSafeGuides
+                ? 'border-[#E59A3C] bg-[#E59A3C]/15 text-[#9C5C0E] dark:text-[#E59A3C]'
+                : 'border-[#CCCCCC] dark:border-[#2B2B2B] text-[#555555] dark:text-[#969696] hover:text-[#111111] dark:hover:text-[#E0E0E0]'
+            }`}
+          >
+            <Grid2x2 className="w-3 h-3" />
+            <span className="hidden lg:inline">{t.safeGuides}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Canvas Stage (Wheel = frame scrub, Ctrl+Wheel = clip scale, Drop = swap media/LUT) */}
+      <div
+        ref={previewStageRef}
+        data-testid="preview-stage"
+        className="flex-1 min-h-0 flex items-center justify-center p-4 overflow-hidden"
+      >
+        <div
+          ref={stageBoxRef}
+          onPointerDown={handleStagePointerDown}
+          onDragOver={(e) => {
+            const types = Array.from(e.dataTransfer.types);
+            if (
+              types.includes('application/x-rustcut-media') ||
+              types.includes('application/x-rustcut-lut')
+            ) {
+              e.preventDefault();
+              setMonitorDropActive(true);
+            }
+          }}
+          onDragLeave={() => setMonitorDropActive(false)}
+          onDrop={(e) => {
+            setMonitorDropActive(false);
+            const mediaId = e.dataTransfer.getData('application/x-rustcut-media');
+            if (mediaId) {
+              e.preventDefault();
+              e.stopPropagation();
+              onDropMediaOnMonitor(mediaId);
+              return;
+            }
+            const lutId = e.dataTransfer.getData('application/x-rustcut-lut');
+            if (lutId) {
+              e.preventDefault();
+              e.stopPropagation();
+              onDropLutOnMonitor(lutId);
+            }
+          }}
+          className={`relative max-w-full max-h-full flex items-center justify-center overflow-hidden border shadow-2xl bg-black ${
+            monitorDropActive
+              ? 'border-[#E59A3C] ring-2 ring-[#E59A3C]/50'
+              : 'border-[#C6C6C6] dark:border-[#262626]'
+          } ${canDirectManipulate ? 'cursor-move' : 'cursor-default'}`}
+          style={{
+            aspectRatio: `${resolution.width} / ${resolution.height}`,
+            height: resolution.height > resolution.width ? '100%' : 'auto',
+            width: resolution.width >= resolution.height ? '100%' : 'auto',
+            maxHeight: '100%',
+            maxWidth: '100%',
+          }}
+        >
+          <canvas
+            ref={canvasRef}
+            data-testid="preview-canvas"
+            width={canvasWidth}
+            height={canvasHeight}
+            className="w-full h-full block object-contain pointer-events-none"
+          />
+
+          {/* Center Magnetic Snap Crosshair Feedback During Direct Canvas Drag */}
+          {isDraggingTransform && (
+            <div className="absolute inset-0 pointer-events-none">
+              {dragAxisSnap.x && (
+                <div className="absolute top-0 bottom-0 left-1/2 w-px bg-[#E59A3C]/85" />
+              )}
+              {dragAxisSnap.y && (
+                <div className="absolute left-0 right-0 top-1/2 h-px bg-[#E59A3C]/85" />
+              )}
+            </div>
+          )}
+
+          {/* Subtle Corner Scale Handle for Selected Video/Text Clip */}
+          {canDirectManipulate && selectedClip && (
+            <div
+              data-role="scale-handle"
+              onPointerDown={handleScaleHandleDown}
+              title={`${t.scale}: ${selectedClip.transform.scale}%`}
+              className="absolute bottom-2 right-2 w-3.5 h-3.5 rounded-xs border border-[#E59A3C] bg-black/75 cursor-nwse-resize opacity-75 hover:opacity-100 transition-opacity"
+            />
+          )}
+
+          {/* Draggable LUT Split Wipe Handle */}
+          {lutSplitEnabled && (
+            <div
+              data-role="lut-split-handle"
+              onPointerDown={handleSplitPointerDown}
+              style={{ left: `${lutSplitRatio * 100}%` }}
+              aria-label="Drag LUT split comparison handle"
+              className="absolute top-0 bottom-0 -ml-2 w-4 cursor-ew-resize flex items-center justify-center z-10"
+            >
+              <div className="w-5 h-7 rounded-xs bg-[#181818]/90 border border-[#E59A3C] flex items-center justify-center shadow-md pointer-events-none">
+                <span className="w-0.5 h-3 bg-[#E59A3C] rounded-full" />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Transport & SMPTE Timecode Bar */}
+      <div className="h-10 shrink-0 px-4 flex items-center justify-between gap-4 border-t border-[#D6D6D6] dark:border-[#242424] bg-[#EFEFEF] dark:bg-[#161616] select-none">
+        <div className="flex items-center gap-1.5 font-mono-tabular text-xs">
+          <span
+            data-testid="current-timecode"
+            className="font-semibold text-[#B96F12] dark:text-[#E59A3C]"
+          >
+            {formatTimecode(currentTime, project.settings.fps)}
+          </span>
+          <span className="text-[#999999] dark:text-[#555555]">/</span>
+          <span className="text-[#666666] dark:text-[#8A8A8A]">
+            {formatTimecode(totalDuration, project.settings.fps)}
+          </span>
+          {isPlaying && playbackRate !== 1 && (
+            <span className="ml-1 text-[10px] font-semibold text-[#B96F12] dark:text-[#E59A3C]">
+              {playbackRate > 0 ? `${playbackRate}x` : `${playbackRate}x`}
+            </span>
+          )}
+        </div>
+
+        {/* Center Playback Controls */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onSeek(0)}
+            aria-label={t.jumpStart}
+            title={t.jumpStart}
+            className="p-1.5 rounded text-[#555555] dark:text-[#9A9A9A] hover:bg-[#DFDFDF] dark:hover:bg-[#252525] hover:text-[#111111] dark:hover:text-[#F0F0F0] transition-colors cursor-pointer"
+          >
+            <SkipBack className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onStepFrame(-1)}
+            aria-label={t.stepBack}
+            title={t.stepBack}
+            className="p-1.5 rounded text-[#555555] dark:text-[#9A9A9A] hover:bg-[#DFDFDF] dark:hover:bg-[#252525] hover:text-[#111111] dark:hover:text-[#F0F0F0] transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            aria-label={isPlaying ? t.pause : t.play}
+            title={isPlaying ? t.pause : t.play}
+            className="mx-1 w-7 h-7 rounded flex items-center justify-center bg-[#222222] hover:bg-[#333333] text-white dark:bg-[#2B2B2B] dark:hover:bg-[#3A3A3A] dark:text-[#E59A3C] border border-transparent dark:border-[#3A3A3A] transition-colors cursor-pointer"
+          >
+            {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => onStepFrame(1)}
+            aria-label={t.stepForward}
+            title={t.stepForward}
+            className="p-1.5 rounded text-[#555555] dark:text-[#9A9A9A] hover:bg-[#DFDFDF] dark:hover:bg-[#252525] hover:text-[#111111] dark:hover:text-[#F0F0F0] transition-colors cursor-pointer"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onSeek(totalDuration)}
+            aria-label={t.jumpEnd}
+            title={t.jumpEnd}
+            className="p-1.5 rounded text-[#555555] dark:text-[#9A9A9A] hover:bg-[#DFDFDF] dark:hover:bg-[#252525] hover:text-[#111111] dark:hover:text-[#F0F0F0] transition-colors cursor-pointer"
+          >
+            <SkipForward className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Right Quick Scrubber */}
+        <div className="hidden sm:flex items-center w-36">
+          <input
+            type="range"
+            aria-label="Preview scrub slider"
+            min={0}
+            max={totalDuration}
+            step={1 / project.settings.fps}
+            value={Math.min(currentTime, totalDuration)}
+            onChange={(e) => onSeek(Number.parseFloat(e.target.value))}
+            className="w-full nle-slider bg-[#CCCCCC] dark:bg-[#2C2C2C]"
+          />
+        </div>
+      </div>
+    </section>
+  );
+};

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "RustCut",
+  "version": "1.0.0",
+  "identifier": "dev.rustcut.app",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:3000",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "RustCut — 4K Template Video Editor",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 700,
+        "resizable": true,
+        "fullscreen": false,
+        "decorations": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "languages": ["Indonesian", "English"],
+        "displayLanguageSelector": true
+      },
+      "wix": {
+        "language": ["en-US", "id-ID"]
+      }
+    },
+    "fileAssociations": [
+      {
+        "ext": ["rcproj"],
+        "name": "RustCut Edit Project",
+        "description": "RustCut Timeline Edit Project",
+        "mimeType": "application/vnd.rustcut.project+json"
+      },
+      {
+        "ext": ["rctpl"],
+        "name": "RustCut Video Template",
+        "description": "RustCut Reusable Video Template",
+        "mimeType": "application/vnd.rustcut.template+json"
+      },
+      {
+        "ext": ["rcplug"],
+        "name": "RustCut Third-Party Plugin",
+        "description": "RustCut Custom Effect/Transition/Text Plugin",
+        "mimeType": "application/vnd.rustcut.plugin+json"
+      }
+    ]
+  }
+}

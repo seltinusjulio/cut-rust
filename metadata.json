@@ -1,0 +1,6 @@
+{
+  "name": "KarsaCut Studio",
+  "description": "Template-first 4K precision video editor with GPU-accelerated preview, multi-layer timeline, dedicated Color & LUT grading layers, reusable templates, third-party .kcplug plugins, and Rust Windows desktop build pipeline.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

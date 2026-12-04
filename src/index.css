@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-sans);
+    overflow: hidden;
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Native workstation ultra-thin neutral scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.28);
+  border-radius: 2px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.48);
+}
+
+/* Precision hairline NLE range track */
+input[type="range"].nle-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 3px;
+  border-radius: 1px;
+  outline: none;
+}
+
+input[type="range"].nle-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 9px;
+  height: 12px;
+  border-radius: 1px;
+  background: #d4d4d4;
+  cursor: ew-resize;
+  border: 1px solid #181818;
+}
+
+.dark input[type="range"].nle-slider::-webkit-slider-thumb {
+  background: #e2e2e2;
+  border: 1px solid #0e0e0e;
+}
+
+input[type="range"].nle-slider:hover::-webkit-slider-thumb,
+input[type="range"].nle-slider:focus::-webkit-slider-thumb {
+  background: #e59a3c;
+}
+
+input[type="range"].nle-slider::-moz-range-thumb {
+  width: 9px;
+  height: 12px;
+  border-radius: 1px;
+  background: #d4d4d4;
+  cursor: ew-resize;
+  border: 1px solid #181818;
+}
