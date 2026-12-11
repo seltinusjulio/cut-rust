@@ -25,7 +25,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -66,12 +66,12 @@ jobs:
           Write-Host "Prepared RustCut desktop release version: v$releaseVersion ($shortSha)"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Install frontend dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Verify TypeScript types, engine unit tests & frontend build
         run: |
@@ -90,7 +90,7 @@ jobs:
           workspaces: './src-tauri -> target'
 
       - name: Build Windows Desktop Installers (.exe NSIS & .msi WiX) & Publish GitHub Release
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -109,7 +109,7 @@ jobs:
           args: --bundles nsis,msi
 
       - name: Archive Desktop Installers as Workflow Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: rustcut-windows-x64-installers-${{ steps.version.outputs.tag }}
           retention-days: 14
