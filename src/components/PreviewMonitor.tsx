@@ -53,6 +53,8 @@ interface PreviewMonitorProps {
   onDropLutOnMonitor: (lutId: string) => void;
   onHistogramChange: (data: RgbHistogramBins) => void;
   stereoMeter: StereoMeterReading;
+  masterVolume: number;
+  onMasterVolumeChange: (volume: number) => void;
   masterMuted: boolean;
   onToggleMasterMute: () => void;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -81,6 +83,8 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
   onDropLutOnMonitor,
   onHistogramChange,
   stereoMeter,
+  masterVolume,
+  onMasterVolumeChange,
   masterMuted,
   onToggleMasterMute,
   canvasRef,
@@ -504,8 +508,33 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
         </div>
       </div>
 
+      {/* Full-Width Precision Timeline Scrub Rail */}
+      <div className="h-3.5 shrink-0 px-3 flex items-center border-t border-[#D6D6D6] dark:border-[#242424] bg-[#E8E8E8] dark:bg-[#131313] select-none">
+        <div className="relative w-full h-3 flex items-center">
+          <div className="absolute left-0 right-0 h-[3px] rounded-full bg-[#CCCCCC] dark:bg-[#282828] overflow-hidden pointer-events-none">
+            <div
+              className="h-full bg-[#B96F12] dark:bg-[#E59A3C]"
+              style={{
+                width: `${totalDuration > 0 ? clamp((currentTime / totalDuration) * 100, 0, 100) : 0}%`,
+              }}
+            />
+          </div>
+          <input
+            type="range"
+            data-testid="preview-scrub-slider"
+            aria-label="Preview scrub slider"
+            min={0}
+            max={Math.max(0.01, totalDuration)}
+            step={1 / project.settings.fps}
+            value={Math.min(currentTime, totalDuration)}
+            onChange={(e) => onSeek(Number.parseFloat(e.target.value))}
+            className="relative z-10 w-full nle-slider bg-transparent cursor-pointer"
+          />
+        </div>
+      </div>
+
       {/* Transport & SMPTE Timecode Bar */}
-      <div className="h-10 shrink-0 px-4 flex items-center justify-between gap-4 border-t border-[#D6D6D6] dark:border-[#242424] bg-[#EFEFEF] dark:bg-[#161616] select-none">
+      <div className="h-10 shrink-0 px-4 flex items-center justify-between gap-4 border-t border-[#DCDCDC] dark:border-[#202020] bg-[#EFEFEF] dark:bg-[#161616] select-none">
         <div className="flex items-center gap-1.5 font-mono-tabular text-xs">
           <span
             data-testid="current-timecode"
@@ -636,17 +665,26 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
             </span>
           </div>
 
-          <div className="hidden lg:flex items-center w-24">
+          {/* Real Master Output Volume Control (0%–150%) */}
+          <div className="hidden lg:flex items-center gap-1.5 w-28">
             <input
               type="range"
-              aria-label="Preview scrub slider"
+              data-testid="master-volume-slider"
+              aria-label={`Master ${t.audioVolume}`}
+              title={`Master ${t.audioVolume} (${masterMuted ? 0 : Math.round(masterVolume * 100)}%)`}
               min={0}
-              max={totalDuration}
-              step={1 / project.settings.fps}
-              value={Math.min(currentTime, totalDuration)}
-              onChange={(e) => onSeek(Number.parseFloat(e.target.value))}
-              className="w-full nle-slider bg-[#CCCCCC] dark:bg-[#2C2C2C]"
+              max={1.5}
+              step={0.05}
+              value={masterMuted ? 0 : masterVolume}
+              onChange={(e) => onMasterVolumeChange(Number.parseFloat(e.target.value))}
+              className="w-full nle-slider bg-[#CCCCCC] dark:bg-[#2C2C2C] cursor-pointer"
             />
+            <span
+              data-testid="master-volume-readout"
+              className="text-[9px] font-mono-tabular text-[#555555] dark:text-[#8E8E8E] w-8 text-right shrink-0"
+            >
+              {masterMuted ? '0%' : `${Math.round(masterVolume * 100)}%`}
+            </span>
           </div>
         </div>
       </div>

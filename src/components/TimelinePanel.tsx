@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlignJustify,
   ArrowLeftToLine,
   BookmarkPlus,
   ChevronDown,
@@ -192,6 +193,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [addTrackMenuOpen, setAddTrackMenuOpen] = useState(false);
   const [marqueeBox, setMarqueeBox] = useState<MarqueeBox | null>(null);
+  const [compactTracks, setCompactTracks] = useState(true);
 
   const timelineScrollRef = useRef<HTMLDivElement>(null);
   const lanesContainerRef = useRef<HTMLDivElement>(null);
@@ -203,10 +205,23 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   const selectedSet = useMemo(() => new Set(selectedClipIds), [selectedClipIds]);
   const hasSelection = selectedClipIds.length > 0;
   const mediaMap = useMemo(() => new Map(media.map((m) => [m.id, m])), [media]);
+  const trackHasClips = useMemo(() => new Set(clips.map((c) => c.trackId)), [clips]);
   const lockedTrackIds = useMemo(
     () => new Set(tracks.filter((tr) => tr.locked).map((tr) => tr.id)),
     [tracks]
   );
+
+  const getTrackRowHeightClass = (track: Track) => {
+    const hasClips = trackHasClips.has(track.id);
+    if (compactTracks) {
+      if (track.type === 'video') return hasClips ? 'h-9' : 'h-6';
+      if (track.type === 'audio') return 'h-8';
+      return 'h-7';
+    }
+    if (track.type === 'video') return 'h-12';
+    if (track.type === 'audio') return 'h-11';
+    return 'h-9';
+  };
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -782,39 +797,80 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
           )}
         </div>
 
-        {/* Right Zoom + Collapse */}
+        {/* Right Track Density + Zoom + Collapse */}
         <div className="flex items-center gap-2 shrink-0">
           {!collapsed && (
-            <div className="flex items-center gap-1">
+            <>
               <button
                 type="button"
-                aria-label={t.zoomOut}
-                title={`${t.zoomOut} (-)`}
-                onClick={() => onZoomChange(Math.max(36, pixelsPerSecond - 16))}
-                className="p-1 rounded text-[#666666] dark:text-[#8E8E8E] hover:text-[#111111] dark:hover:text-[#F0F0F0] cursor-pointer"
+                data-testid="btn-toggle-track-density"
+                aria-pressed={compactTracks}
+                aria-label={
+                  locale === 'id'
+                    ? compactTracks
+                      ? 'Ubah kepadatan trek ke Normal'
+                      : 'Ubah kepadatan trek ke Ringkas'
+                    : compactTracks
+                      ? 'Switch track height to Normal'
+                      : 'Switch track height to Compact'
+                }
+                title={
+                  locale === 'id'
+                    ? compactTracks
+                      ? 'Tinggi Trek: Ringkas (klik untuk Normal)'
+                      : 'Tinggi Trek: Normal (klik untuk Ringkas)'
+                    : compactTracks
+                      ? 'Track Density: Compact (click for Normal)'
+                      : 'Track Density: Normal (click for Compact)'
+                }
+                onClick={() => setCompactTracks((v) => !v)}
+                className={`flex items-center gap-1 px-1.5 py-0.5 rounded-xs text-[10px] font-medium transition-colors cursor-pointer ${
+                  compactTracks
+                    ? 'bg-[#E59A3C]/15 text-[#9C5C0E] dark:text-[#E59A3C]'
+                    : 'text-[#666666] dark:text-[#8E8E8E] hover:bg-[#DCDCDC] dark:hover:bg-[#252525] hover:text-[#111111] dark:hover:text-[#F0F0F0]'
+                }`}
               >
-                <ZoomOut className="w-3.5 h-3.5" />
+                <AlignJustify className="w-3 h-3" />
+                <span className="hidden xl:inline">
+                  {compactTracks
+                    ? locale === 'id'
+                      ? 'Ringkas'
+                      : 'Compact'
+                    : 'Normal'}
+                </span>
               </button>
-              <input
-                type="range"
-                aria-label="Timeline zoom"
-                min={36}
-                max={220}
-                step={4}
-                value={pixelsPerSecond}
-                onChange={(e) => onZoomChange(Number.parseInt(e.target.value, 10))}
-                className="w-20 nle-slider bg-[#CCCCCC] dark:bg-[#2C2C2C]"
-              />
-              <button
-                type="button"
-                aria-label={t.zoomIn}
-                title={`${t.zoomIn} (+)`}
-                onClick={() => onZoomChange(Math.min(220, pixelsPerSecond + 16))}
-                className="p-1 rounded text-[#666666] dark:text-[#8E8E8E] hover:text-[#111111] dark:hover:text-[#F0F0F0] cursor-pointer"
-              >
-                <ZoomIn className="w-3.5 h-3.5" />
-              </button>
-            </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label={t.zoomOut}
+                  title={`${t.zoomOut} (-)`}
+                  onClick={() => onZoomChange(Math.max(36, pixelsPerSecond - 16))}
+                  className="p-1 rounded text-[#666666] dark:text-[#8E8E8E] hover:text-[#111111] dark:hover:text-[#F0F0F0] cursor-pointer"
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+                <input
+                  type="range"
+                  aria-label="Timeline zoom"
+                  min={36}
+                  max={220}
+                  step={4}
+                  value={pixelsPerSecond}
+                  onChange={(e) => onZoomChange(Number.parseInt(e.target.value, 10))}
+                  className="w-20 nle-slider bg-[#CCCCCC] dark:bg-[#2C2C2C]"
+                />
+                <button
+                  type="button"
+                  aria-label={t.zoomIn}
+                  title={`${t.zoomIn} (+)`}
+                  onClick={() => onZoomChange(Math.min(220, pixelsPerSecond + 16))}
+                  className="p-1 rounded text-[#666666] dark:text-[#8E8E8E] hover:text-[#111111] dark:hover:text-[#F0F0F0] cursor-pointer"
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </>
           )}
 
           <button
@@ -833,7 +889,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       {!collapsed && (
         <div className="flex-1 min-h-0 flex overflow-hidden">
           {/* Track Headers Column (vertical scroll synced with clip lanes) */}
-          <div className="w-44 shrink-0 border-r border-[#D6D6D6] dark:border-[#242424] bg-[#EBEBEB] dark:bg-[#151515] flex flex-col">
+          <div className="w-[196px] shrink-0 border-r border-[#D6D6D6] dark:border-[#242424] bg-[#EBEBEB] dark:bg-[#151515] flex flex-col">
             <div className="h-6 shrink-0 px-2.5 flex items-center justify-between text-[10px] font-mono-tabular text-[#666666] dark:text-[#7E7E7E] border-b border-[#D6D6D6] dark:border-[#242424]">
               <span>{t.timelineTitle}</span>
               {showRangeSpan && (
@@ -845,7 +901,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
             <div ref={headersScrollRef} className="flex-1 overflow-y-hidden">
               {tracks.map((track) => {
                 const isAudio = track.type === 'audio';
-                const rowHeight = track.type === 'video' || isAudio ? 'h-10' : 'h-8';
+                const rowHeight = getTrackRowHeightClass(track);
                 const removable = canRemoveTrack(tracks, track.id);
                 return (
                   <div
@@ -923,10 +979,10 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                         type="button"
                         onClick={() => onToggleTrackLock(track.id)}
                         aria-label={`${t.toggleTrackLock} ${track.code}`}
-                        className={`p-0.5 rounded transition-colors cursor-pointer ${
+                        className={`p-0.5 rounded transition-opacity cursor-pointer ${
                           track.locked
-                            ? 'text-[#E59A3C]'
-                            : 'text-[#777777] dark:text-[#666666] hover:text-[#111111] dark:hover:text-[#F0F0F0]'
+                            ? 'text-[#E59A3C] opacity-100'
+                            : 'text-[#777777] dark:text-[#666666] opacity-45 group-hover:opacity-100 focus:opacity-100 hover:text-[#111111] dark:hover:text-[#F0F0F0]'
                         }`}
                       >
                         {track.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
@@ -938,7 +994,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                           aria-label={`${t.removeTrack} ${track.code}`}
                           title={`${t.removeTrack} ${track.code}`}
                           onClick={() => onRemoveTrack(track.id)}
-                          className="p-0.5 rounded text-[#888888] dark:text-[#5E5E5E] opacity-40 group-hover:opacity-100 focus:opacity-100 hover:text-red-500 transition-opacity cursor-pointer"
+                          className="p-0.5 rounded text-[#888888] dark:text-[#5E5E5E] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-red-500 transition-opacity cursor-pointer"
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -1218,9 +1274,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                           }
                         }
                       }}
-                      className={`relative border-b border-[#D8D8D8] dark:border-[#1E1E1E] transition-colors ${
-                        track.type === 'video' || isAudioTrack ? 'h-10' : 'h-8'
-                      } ${isTrackDimmed ? 'opacity-35' : ''} ${
+                      className={`relative border-b border-[#D8D8D8] dark:border-[#1E1E1E] transition-colors ${getTrackRowHeightClass(
+                        track
+                      )} ${isTrackDimmed ? 'opacity-35' : ''} ${
                         isLaneHighlighted ? 'bg-[#E59A3C]/10' : ''
                       }`}
                     >
@@ -1269,8 +1325,8 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                         const clipClass =
                           clip.type === 'color'
                             ? isSelected
-                              ? 'bg-[#6E4D1F] text-[#FFF7EC] border-[#E59A3C] ring-1 ring-[#E59A3C]/70'
-                              : 'bg-[#E8D5BA] dark:bg-[#3A2D1C] text-[#3B2609] dark:text-[#E5C59A] border-[#C9A878] dark:border-[#5C4426]'
+                              ? 'bg-[#DFC092] dark:bg-[#6E4D1F] text-[#351F04] dark:text-[#FFF7EC] border-[#C47C1A] dark:border-[#E59A3C] ring-1 ring-[#E59A3C]/70'
+                              : 'bg-[#EFE0C8] dark:bg-[#3A2D1C] text-[#4A2E0B] dark:text-[#E5C59A] border-[#CFAF82] dark:border-[#5C4426]'
                             : clip.type === 'text'
                               ? isSelected
                                 ? 'bg-[#264E40] text-[#EFFCF6] border-[#E59A3C] ring-1 ring-[#E59A3C]/70'
@@ -1495,7 +1551,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                             {hasThumbStrip && (
                               <div
                                 aria-hidden="true"
-                                className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/35 pointer-events-none"
+                                className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/45 to-black/70 pointer-events-none"
                               />
                             )}
 
@@ -1590,14 +1646,18 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                               )}
                               <span
                                 className={`flex-1 text-left text-[10px] font-semibold truncate ${
-                                  hasThumbStrip ? 'text-white drop-shadow-xs' : ''
+                                  hasThumbStrip
+                                    ? 'text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]'
+                                    : ''
                                 }`}
                               >
                                 {clip.name}
                               </span>
                               <span
                                 className={`text-[9px] font-mono-tabular shrink-0 ${
-                                  hasThumbStrip ? 'text-white/85' : 'opacity-75'
+                                  hasThumbStrip
+                                    ? 'text-white/95 [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]'
+                                    : 'opacity-75'
                                 }`}
                               >
                                 {isAudioClip && audioCfg

@@ -231,7 +231,7 @@ export default function App() {
   // Draggable Desktop Panel Dimensions & Controlled Timeline Zoom
   const [leftWidth, setLeftWidth] = useState(312);
   const [rightWidth, setRightWidth] = useState(292);
-  const [timelineHeight, setTimelineHeight] = useState(272);
+  const [timelineHeight, setTimelineHeight] = useState(286);
   const [timelineZoomPps, setTimelineZoomPps] = useState(74);
 
   const [templates, setTemplates] = useState<TemplateDocument[]>(BUILTIN_TEMPLATES);
@@ -249,7 +249,7 @@ export default function App() {
   const [currentTime, setCurrentTime] = useState(1.2);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
-  const [masterVolume] = useState(1);
+  const [masterVolume, setMasterVolume] = useState(1);
   const [masterMuted, setMasterMuted] = useState(false);
   const [liveStereoMeter, setLiveStereoMeter] = useState<StereoMeterReading | null>(null);
   const [lutSplitEnabled, setLutSplitEnabled] = useState(false);
@@ -2799,6 +2799,13 @@ export default function App() {
               }}
               onHistogramChange={setHistogram}
               stereoMeter={stereoMeter}
+              masterVolume={masterVolume}
+              onMasterVolumeChange={(vol) => {
+                setMasterVolume(clamp(roundPrecision(vol, 2), 0, 1.5));
+                if (vol > 0 && masterMuted) {
+                  setMasterMuted(false);
+                }
+              }}
               masterMuted={masterMuted}
               onToggleMasterMute={() => setMasterMuted((m) => !m)}
               canvasRef={canvasRef}
@@ -3057,12 +3064,13 @@ export default function App() {
         </div>
       )}
 
-      {/* Quiet Toast Feedback */}
+      {/* Quiet Toast Feedback (top-center so it never overlaps timeline clips) */}
       {toastMessage && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-4 right-4 z-50 px-3 py-1.5 rounded text-xs font-medium bg-[#1C1C1C] text-[#F0F0F0] border border-[#343434] shadow-xl"
+          data-testid="toast-notification"
+          className="fixed top-[84px] left-1/2 -translate-x-1/2 z-50 pointer-events-none px-3.5 py-1.5 rounded text-xs font-medium bg-[#1C1C1C]/95 text-[#F0F0F0] border border-[#343434] shadow-xl backdrop-blur-xs"
         >
           {toastMessage}
         </div>

@@ -122,9 +122,9 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               <button
                 type="button"
                 onClick={onStartBlankProject}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded text-xs font-semibold bg-[#1E1E1E] text-[#F5F5F5] hover:bg-[#303030] dark:bg-[#E59A3C] dark:text-[#111111] dark:hover:bg-[#ECA84E] transition-colors cursor-pointer"
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded text-xs font-semibold bg-white text-[#1A1A1A] border border-[#CCCCCC] hover:border-[#888888] dark:bg-[#232323] dark:text-[#EDEDED] dark:border-[#343434] dark:hover:border-[#E59A3C]/70 transition-colors cursor-pointer"
               >
-                <FilePlus2 className="w-4 h-4 shrink-0" />
+                <FilePlus2 className="w-4 h-4 shrink-0 text-[#B96F12] dark:text-[#E59A3C]" />
                 <span>{t.onboardingNewProject}</span>
               </button>
 
@@ -224,17 +224,22 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
 
             {/* Clean Dense NLE Template Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredTemplates.map((tpl) => {
+              {filteredTemplates.map((tpl, idx) => {
                 const name = locale === 'id' ? tpl.nameId : tpl.nameEn;
                 const desc = locale === 'id' ? tpl.descriptionId : tpl.descriptionEn;
                 const totalSec = tpl.slots.reduce((acc, s) => acc + s.duration, 0);
+                const isFeatured = selectedCategory === 'all' && idx === 0;
 
                 return (
                   <button
                     key={tpl.id}
                     type="button"
                     onClick={() => onStartFromTemplate(tpl)}
-                    className="group text-left rounded overflow-hidden border border-[#D4D4D4] dark:border-[#282828] bg-white dark:bg-[#191919] hover:border-[#888888] dark:hover:border-[#E59A3C]/70 transition-colors cursor-pointer flex flex-col"
+                    className={`group text-left rounded overflow-hidden border bg-white dark:bg-[#191919] transition-colors cursor-pointer flex flex-col ${
+                      isFeatured
+                        ? 'border-[#C98524]/70 dark:border-[#E59A3C]/65 hover:border-[#B96F12] dark:hover:border-[#E59A3C]'
+                        : 'border-[#D4D4D4] dark:border-[#282828] hover:border-[#888888] dark:hover:border-[#E59A3C]/70'
+                    }`}
                   >
                     <div className="relative aspect-video bg-[#0E0E0E] overflow-hidden w-full">
                       {tpl.thumbnailUrl ? (
@@ -249,7 +254,12 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                           <LayoutTemplate className="w-7 h-7" />
                         </div>
                       )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
+                      {isFeatured && (
+                        <span className="absolute top-2 left-2.5 px-1.5 py-0.5 rounded-xs text-[9px] font-mono-tabular font-semibold uppercase tracking-wide bg-[#E59A3C] text-[#111111]">
+                          {locale === 'id' ? 'Utama' : 'Featured'}
+                        </span>
+                      )}
                       <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[10px] font-mono-tabular text-[#E5E5E5]">
                         <span>
                           {tpl.slots.length} slot · {totalSec.toFixed(1)}s
@@ -271,6 +281,30 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                   </button>
                 );
               })}
+
+              {/* Balanced 6th Grid Card: Import Custom .rctpl Template */}
+              {selectedCategory === 'all' && (
+                <button
+                  type="button"
+                  data-testid="onboarding-import-template-card"
+                  onClick={() => tplInputRef.current?.click()}
+                  className="group text-left rounded overflow-hidden border border-dashed border-[#C6C6C6] dark:border-[#323232] bg-[#EAEAEA]/60 dark:bg-[#161616]/80 hover:border-[#B96F12] dark:hover:border-[#E59A3C]/75 hover:bg-white dark:hover:bg-[#1A1A1A] transition-colors cursor-pointer flex flex-col justify-between min-h-[210px] p-5"
+                >
+                  <div className="w-9 h-9 rounded flex items-center justify-center bg-[#DFDFDF] dark:bg-[#222222] text-[#666666] dark:text-[#9A9A9A] group-hover:text-[#B96F12] dark:group-hover:text-[#E59A3C] transition-colors">
+                    <Upload className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-1 mt-6">
+                    <div className="text-[13px] font-semibold text-[#1A1A1A] dark:text-[#E6E6E6] group-hover:text-[#B96F12] dark:group-hover:text-[#E59A3C] transition-colors">
+                      {t.onboardingImportTemplate}
+                    </div>
+                    <p className="text-[11px] leading-snug text-[#666666] dark:text-[#8C8C8C]">
+                      {locale === 'id'
+                        ? 'Muat berkas template .rctpl kustom lengkap dengan slot video, teks, dan preset warna.'
+                        : 'Load a custom .rctpl template file complete with video slots, text layers, and color presets.'}
+                    </p>
+                  </div>
+                </button>
+              )}
             </div>
           </div>
         </section>

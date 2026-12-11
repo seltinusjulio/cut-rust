@@ -4,6 +4,8 @@ import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Code2,
   Copy,
   Download,
@@ -116,9 +118,28 @@ export const AuditAutomationDrawer: React.FC<AuditAutomationDrawerProps> = ({
     null
   );
   const [capturedFrames, setCapturedFrames] = useState<AgentCapturedFrame[]>([]);
+  const [expandedInfoGroups, setExpandedInfoGroups] = useState<Record<string, boolean>>({});
 
   const digestJson = useMemo(() => JSON.stringify(digest, null, 2), [digest]);
   const totalAuditCount = auditReport.issues.length;
+
+  const { priorityIssues, infoGroups } = useMemo(() => {
+    const priority: typeof auditReport.issues = [];
+    const groupedMap = new Map<string, typeof auditReport.issues>();
+    for (const issue of auditReport.issues) {
+      if (issue.severity === 'error' || issue.severity === 'warning') {
+        priority.push(issue);
+      } else {
+        const list = groupedMap.get(issue.code) ?? [];
+        list.push(issue);
+        groupedMap.set(issue.code, list);
+      }
+    }
+    return {
+      priorityIssues: priority,
+      infoGroups: Array.from(groupedMap.entries()).map(([code, items]) => ({ code, items })),
+    };
+  }, [auditReport.issues]);
 
   const loadRecipe = (commands: AgentCommand[]) => {
     setCommandJson(JSON.stringify(commands, null, 2));
@@ -316,36 +337,27 @@ export const AuditAutomationDrawer: React.FC<AuditAutomationDrawerProps> = ({
               </div>
             ) : (
               <div data-testid="agent-audit-list" className="space-y-2">
-                {auditReport.issues.map((issue) => {
+                {priorityIssues.map((issue) => {
                   const isError = issue.severity === 'error';
-                  const isWarn = issue.severity === 'warning';
                   return (
                     <div
                       key={issue.id}
                       className={`rounded border px-2.5 py-2 space-y-1.5 ${
                         isError
                           ? 'border-red-500/35 bg-red-500/5'
-                          : isWarn
-                          ? 'border-[#E59A3C]/35 bg-[#E59A3C]/5'
-                          : 'border-[#D4D4D4] dark:border-[#282828] bg-white dark:bg-[#141414]'
+                          : 'border-[#E59A3C]/35 bg-[#E59A3C]/5'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
                           {isError ? (
                             <AlertCircle className="w-3.5 h-3.5 text-red-400 shrink-0" />
-                          ) : isWarn ? (
-                            <AlertTriangle className="w-3.5 h-3.5 text-[#E59A3C] shrink-0" />
                           ) : (
-                            <Info className="w-3.5 h-3.5 text-[#2F8F83] shrink-0" />
+                            <AlertTriangle className="w-3.5 h-3.5 text-[#E59A3C] shrink-0" />
                           )}
                           <span
                             className={`text-[10px] font-mono-tabular font-semibold truncate ${
-                              isError
-                                ? 'text-red-400'
-                                : isWarn
-                                ? 'text-[#E59A3C]'
-                                : 'text-[#2F8F83]'
+                              isError ? 'text-red-400' : 'text-[#E59A3C]'
                             }`}
                           >
                             {issue.code}
@@ -368,6 +380,131 @@ export const AuditAutomationDrawer: React.FC<AuditAutomationDrawerProps> = ({
                       <p className="text-[11px] leading-snug text-[#222222] dark:text-[#DCDCDC]">
                         {locale === 'id' ? issue.messageId : issue.messageEn}
                       </p>
+                    </div>
+                  );
+                })}
+
+                {infoGroups.map((group) => {
+                  if (group.items.length === 1) {
+                    const issue = group.items[0];
+                    return (
+                      <div
+                        key={issue.id}
+                        className="rounded border px-2.5 py-2 space-y-1.5 border-[#D4D4D4] dark:border-[#282828] bg-white dark:bg-[#141414]"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Info className="w-3.5 h-3.5 text-[#2F8F83] shrink-0" />
+                            <span className="text-[10px] font-mono-tabular font-semibold truncate text-[#2F8F83]">
+                              {issue.code}
+                            </span>
+                          </div>
+                          {issue.fixCommand && (
+                            <button
+                              type="button"
+                              data-testid={`btn-fix-issue-${issue.id}`}
+                              onClick={() => onRunSingleFix(issue.fixCommand!)}
+                              className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border border-[#CCCCCC] dark:border-[#343434] bg-[#F7F7F7] dark:bg-[#1E1E1E] text-[#222222] dark:text-[#E59A3C] hover:border-[#E59A3C] cursor-pointer"
+                            >
+                              <Wrench className="w-2.5 h-2.5" />
+                              <span>{t.agentFixOneBtn}</span>
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-[11px] leading-snug text-[#222222] dark:text-[#DCDCDC]">
+                          {locale === 'id' ? issue.messageId : issue.messageEn}
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  const isExpanded = Boolean(expandedInfoGroups[group.code]);
+                  const batchFixCommands = group.items
+                    .map((item) => item.fixCommand)
+                    .filter((cmd): cmd is AgentCommand => Boolean(cmd));
+
+                  return (
+                    <div
+                      key={group.code}
+                      data-testid={`audit-info-group-${group.code}`}
+                      className="rounded border border-[#D4D4D4] dark:border-[#282828] bg-white dark:bg-[#141414] overflow-hidden"
+                    >
+                      <div className="px-2.5 py-2 space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedInfoGroups((prev) => ({
+                                ...prev,
+                                [group.code]: !prev[group.code],
+                              }))
+                            }
+                            aria-expanded={isExpanded}
+                            className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer group/info"
+                          >
+                            {isExpanded ? (
+                              <ChevronDown className="w-3.5 h-3.5 text-[#2F8F83] shrink-0" />
+                            ) : (
+                              <ChevronRight className="w-3.5 h-3.5 text-[#2F8F83] shrink-0" />
+                            )}
+                            <Info className="w-3.5 h-3.5 text-[#2F8F83] shrink-0" />
+                            <span className="text-[10px] font-mono-tabular font-semibold truncate text-[#2F8F83] group-hover/info:underline">
+                              {group.code}
+                            </span>
+                            <span className="px-1.5 py-px rounded-xs text-[9px] font-mono-tabular font-semibold bg-[#2F8F83]/15 text-[#1F7067] dark:text-[#66CFC2] shrink-0">
+                              {group.items.length}
+                            </span>
+                          </button>
+
+                          {batchFixCommands.length > 0 && (
+                            <button
+                              type="button"
+                              data-testid={`btn-fix-group-${group.code}`}
+                              onClick={() => onDispatchCommands(batchFixCommands)}
+                              className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border border-[#CCCCCC] dark:border-[#343434] bg-[#F7F7F7] dark:bg-[#1E1E1E] text-[#222222] dark:text-[#E59A3C] hover:border-[#E59A3C] cursor-pointer"
+                            >
+                              <Wrench className="w-2.5 h-2.5" />
+                              <span>
+                                {locale === 'id'
+                                  ? `Perbaiki (${batchFixCommands.length})`
+                                  : `Fix (${batchFixCommands.length})`}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+
+                        <p className="text-[11px] leading-snug text-[#444444] dark:text-[#BDBDBD] pl-5">
+                          {locale === 'id'
+                            ? `${group.items.length} item ditemukan. Klik untuk melihat detail atau perbaiki sekaligus.`
+                            : `${group.items.length} items detected. Expand to inspect individually or fix all at once.`}
+                        </p>
+                      </div>
+
+                      {isExpanded && (
+                        <div className="border-t border-[#E6E6E6] dark:border-[#222222] bg-[#F9F9F9] dark:bg-[#101010] divide-y divide-[#EAEAEA] dark:divide-[#1F1F1F]">
+                          {group.items.map((issue) => (
+                            <div
+                              key={issue.id}
+                              className="px-2.5 py-1.5 flex items-start justify-between gap-2"
+                            >
+                              <p className="text-[10.5px] leading-snug text-[#333333] dark:text-[#CCCCCC]">
+                                {locale === 'id' ? issue.messageId : issue.messageEn}
+                              </p>
+                              {issue.fixCommand && (
+                                <button
+                                  type="button"
+                                  data-testid={`btn-fix-issue-${issue.id}`}
+                                  onClick={() => onRunSingleFix(issue.fixCommand!)}
+                                  className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-semibold border border-[#CCCCCC] dark:border-[#303030] bg-white dark:bg-[#1A1A1A] text-[#222222] dark:text-[#E59A3C] hover:border-[#E59A3C] cursor-pointer"
+                                >
+                                  <Wrench className="w-2.5 h-2.5" />
+                                  <span>{t.agentFixOneBtn}</span>
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

@@ -154,13 +154,13 @@ const ScrubField: React.FC<ScrubFieldProps> = ({
   return (
     <div
       ref={boxRef}
-      className="flex items-center justify-between gap-1 px-1.5 py-1 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A] focus-within:border-[#E59A3C] overflow-hidden"
+      className="group/scrub flex items-center justify-between gap-1 px-1.5 py-1 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A] hover:border-[#BDBDBD] dark:hover:border-[#3A3A3A] focus-within:border-[#E59A3C] overflow-hidden transition-colors"
     >
       <label
         htmlFor={id}
         onPointerDown={handleScrubDown}
-        title="Drag left/right or Shift+Scroll to scrub"
-        className="text-[10px] font-medium text-[#666666] dark:text-[#888888] cursor-ew-resize select-none truncate"
+        title="Seret kiri/kanan atau Shift+Scroll untuk scrub nilai · Drag left/right or Shift+Scroll"
+        className="text-[10px] font-medium text-[#666666] dark:text-[#888888] border-b border-dotted border-[#A8A8A8]/55 dark:border-[#555555]/70 group-hover/scrub:border-[#B96F12] dark:group-hover/scrub:border-[#E59A3C] group-hover/scrub:text-[#B96F12] dark:group-hover/scrub:text-[#E59A3C] cursor-ew-resize select-none truncate transition-colors"
       >
         {label}
       </label>

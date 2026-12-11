@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Download,
   Home,
+  Keyboard,
   PanelBottom,
   PanelLeft,
   PanelRight,
@@ -213,7 +214,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           disabled={!canUndo}
           aria-label={t.undo}
           title={t.undo}
-          className="p-1.5 rounded text-[#444444] dark:text-[#AEAEAE] hover:bg-[#DCDCDC] dark:hover:bg-[#242424] disabled:opacity-30 transition-colors cursor-pointer"
+          className="p-1.5 rounded text-[#444444] dark:text-[#AEAEAE] hover:bg-[#DCDCDC] dark:hover:bg-[#242424] disabled:opacity-40 transition-colors cursor-pointer"
         >
           <Undo2 className="w-3.5 h-3.5" />
         </button>
@@ -223,7 +224,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           disabled={!canRedo}
           aria-label={t.redo}
           title={t.redo}
-          className="p-1.5 rounded text-[#444444] dark:text-[#AEAEAE] hover:bg-[#DCDCDC] dark:hover:bg-[#242424] disabled:opacity-30 transition-colors cursor-pointer"
+          className="p-1.5 rounded text-[#444444] dark:text-[#AEAEAE] hover:bg-[#DCDCDC] dark:hover:bg-[#242424] disabled:opacity-40 transition-colors cursor-pointer"
         >
           <Redo2 className="w-3.5 h-3.5" />
         </button>
@@ -290,6 +291,17 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
 
           <span className="h-3.5 w-px bg-[#CFCFCF] dark:bg-[#2C2C2C] mx-0.5" aria-hidden="true" />
+
+          <button
+            type="button"
+            data-testid="btn-open-shortcuts"
+            onClick={onOpenShortcuts}
+            aria-label={t.shortcutsModalTitle}
+            title={`${t.shortcutsModalTitle} (? / F1)`}
+            className="p-1.5 rounded text-[#666666] dark:text-[#787878] hover:bg-[#DCDCDC] dark:hover:bg-[#242424] hover:text-[#111111] dark:hover:text-[#D5D5D5] transition-colors cursor-pointer"
+          >
+            <Keyboard className="w-3.5 h-3.5" />
+          </button>
 
           <button
             type="button"

@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react';
 import {
   ArrowRightLeft,
+  ChevronDown,
+  ChevronRight,
   Download,
   ExternalLink,
   Film,
@@ -135,6 +137,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   const slotFileInputRef = useRef<HTMLInputElement>(null);
   const subtitleInputRef = useRef<HTMLInputElement>(null);
   const [pendingSlotClipId, setPendingSlotClipId] = useState<string | null>(null);
+  const [slotsExpanded, setSlotsExpanded] = useState(true);
 
   const navItems: Array<{ id: LeftPanelTab; label: string; icon: React.ReactNode }> = [
     { id: 'templates', label: t.tabTemplates, icon: <LayoutTemplate className="w-3.5 h-3.5" /> },
@@ -315,84 +318,104 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
               </div>
             </div>
 
-            {/* Active Template Video Slots (Drop Targets!) */}
+            {/* Active Template Video Slots (Collapsible Drop Targets) */}
             {videoSlotClips.length > 0 && (
-              <div className="space-y-1.5 pb-3 border-b border-[#DCDCDC] dark:border-[#262626]">
-                <div className="text-[10px] font-semibold text-[#666666] dark:text-[#8A8A8A]">
-                  {t.activeTemplateSlots}
-                </div>
-                {videoSlotClips.map((slotClip) => {
-                  const currentMedia = media.find((m) => m.id === slotClip.mediaId);
-                  const slotTitle =
-                    locale === 'id'
-                      ? slotClip.slotLabelId ?? slotClip.name
-                      : slotClip.slotLabelEn ?? slotClip.name;
-                  return (
-                    <div
-                      key={slotClip.id}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const draggedMediaId = e.dataTransfer.getData('application/x-rustcut-media');
-                        if (draggedMediaId) {
-                          const found = media.find((m) => m.id === draggedMediaId);
-                          if (found) onReplaceClipMedia(slotClip.id, found.id, found.name);
-                        } else if (e.dataTransfer.files?.[0]) {
-                          onReplaceSlotWithLocalFile(slotClip.id, e.dataTransfer.files[0]);
-                        }
-                      }}
-                      className="flex items-center gap-2 p-1.5 rounded bg-[#EAEAEA] dark:bg-[#202020] border border-[#D4D4D4] dark:border-[#2C2C2C]"
-                    >
-                      <div className="w-11 h-7 rounded-xs overflow-hidden bg-black shrink-0">
-                        {currentMedia?.kind === 'image' ? (
-                          <img
-                            src={currentMedia.url}
-                            alt={currentMedia.name}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[9px] text-[#777777]">
-                            VID
+              <div className="space-y-1 pb-2.5 border-b border-[#DCDCDC] dark:border-[#262626]">
+                <button
+                  type="button"
+                  data-testid="btn-toggle-active-slots"
+                  aria-expanded={slotsExpanded}
+                  onClick={() => setSlotsExpanded((v) => !v)}
+                  className="w-full flex items-center justify-between py-0.5 text-[10px] font-semibold text-[#666666] dark:text-[#8A8A8A] hover:text-[#1A1A1A] dark:hover:text-[#DEDEDE] transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-1">
+                    {slotsExpanded ? (
+                      <ChevronDown className="w-3 h-3 shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-3 h-3 shrink-0" />
+                    )}
+                    <span>{t.activeTemplateSlots}</span>
+                  </span>
+                  <span className="px-1.5 py-px rounded-xs font-mono-tabular text-[9px] bg-[#E2E2E2] dark:bg-[#242424] text-[#555555] dark:text-[#9A9A9A]">
+                    {videoSlotClips.length}
+                  </span>
+                </button>
+                {slotsExpanded && (
+                  <div className="space-y-1 pt-0.5">
+                    {videoSlotClips.map((slotClip) => {
+                      const currentMedia = media.find((m) => m.id === slotClip.mediaId);
+                      const slotTitle =
+                        locale === 'id'
+                          ? slotClip.slotLabelId ?? slotClip.name
+                          : slotClip.slotLabelEn ?? slotClip.name;
+                      return (
+                        <div
+                          key={slotClip.id}
+                          onDragOver={(e) => e.preventDefault()}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            const draggedMediaId = e.dataTransfer.getData('application/x-rustcut-media');
+                            if (draggedMediaId) {
+                              const found = media.find((m) => m.id === draggedMediaId);
+                              if (found) onReplaceClipMedia(slotClip.id, found.id, found.name);
+                            } else if (e.dataTransfer.files?.[0]) {
+                              onReplaceSlotWithLocalFile(slotClip.id, e.dataTransfer.files[0]);
+                            }
+                          }}
+                          className="flex items-center gap-2 p-1 rounded bg-[#EAEAEA] dark:bg-[#202020] border border-[#D4D4D4] dark:border-[#2C2C2C]"
+                        >
+                          <div className="w-10 h-6 rounded-xs overflow-hidden bg-black shrink-0">
+                            {currentMedia?.kind === 'image' ? (
+                              <img
+                                src={currentMedia.url}
+                                alt={currentMedia.name}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-[9px] text-[#777777]">
+                                VID
+                              </div>
+                            )}
                           </div>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[11px] font-medium text-[#1A1A1A] dark:text-[#E5E5E5] truncate">
-                          {slotTitle}
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[10.5px] font-medium text-[#1A1A1A] dark:text-[#E5E5E5] truncate">
+                              {slotTitle}
+                            </div>
+                            <div className="flex items-center gap-1 mt-0.5">
+                              <select
+                                aria-label={`${t.replaceSlotMedia} ${slotTitle}`}
+                                value={slotClip.mediaId ?? ''}
+                                onChange={(e) => {
+                                  const chosen = media.find((m) => m.id === e.target.value);
+                                  if (chosen) {
+                                    onReplaceClipMedia(slotClip.id, chosen.id, chosen.name);
+                                  }
+                                }}
+                                className="flex-1 min-w-0 text-[10px] px-1 py-0.5 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#222222] dark:text-[#CCCCCC] outline-none"
+                              >
+                                {videoMediaAssets.map((m) => (
+                                  <option key={m.id} value={m.id}>
+                                    {m.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => triggerSlotLocalUpload(slotClip.id)}
+                                aria-label={`${t.importLocalMedia} ${slotTitle}`}
+                                title={t.importLocalMedia}
+                                className="p-1 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#555555] dark:text-[#AAAAAA] hover:text-[#111111] dark:hover:text-[#E59A3C] shrink-0 cursor-pointer"
+                              >
+                                <RefreshCw className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1 mt-0.5">
-                          <select
-                            aria-label={`${t.replaceSlotMedia} ${slotTitle}`}
-                            value={slotClip.mediaId ?? ''}
-                            onChange={(e) => {
-                              const chosen = media.find((m) => m.id === e.target.value);
-                              if (chosen) {
-                                onReplaceClipMedia(slotClip.id, chosen.id, chosen.name);
-                              }
-                            }}
-                            className="flex-1 min-w-0 text-[10px] px-1 py-0.5 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#222222] dark:text-[#CCCCCC] outline-none"
-                          >
-                            {videoMediaAssets.map((m) => (
-                              <option key={m.id} value={m.id}>
-                                {m.name}
-                              </option>
-                            ))}
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() => triggerSlotLocalUpload(slotClip.id)}
-                            aria-label={`${t.importLocalMedia} ${slotTitle}`}
-                            title={t.importLocalMedia}
-                            className="p-1 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#555555] dark:text-[#AAAAAA] hover:text-[#111111] dark:hover:text-[#E59A3C] shrink-0 cursor-pointer"
-                          >
-                            <RefreshCw className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
