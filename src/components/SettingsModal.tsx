@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Monitor, Sliders, Wrench, X } from 'lucide-react';
+import { Code2, Download, Monitor, ShieldCheck, Sliders, Wrench, X } from 'lucide-react';
 import type {
   Locale,
   PreviewQuality,
@@ -19,6 +19,9 @@ interface SettingsModalProps {
   onChangeTheme: (theme: ThemeMode) => void;
   settings: ProjectSettings;
   onUpdateSettings: (patch: Partial<ProjectSettings>) => void;
+  onOpenSchemaModal?: () => void;
+  onOpenAutomationDrawer?: () => void;
+  onDownloadSchema?: () => void;
   t: Translations;
 }
 
@@ -31,9 +34,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onChangeTheme,
   settings,
   onUpdateSettings,
+  onOpenSchemaModal,
+  onOpenAutomationDrawer,
+  onDownloadSchema,
   t,
 }) => {
-  const [tab, setTab] = useState<'general' | 'project' | 'performance'>('general');
+  const [tab, setTab] = useState<'general' | 'project' | 'performance' | 'integrations'>('general');
 
   if (!open) return null;
 
@@ -75,11 +81,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 { id: 'general', label: t.settingsTabGeneral, icon: <Sliders className="w-3.5 h-3.5 shrink-0" /> },
                 { id: 'project', label: t.settingsTabProject, icon: <Monitor className="w-3.5 h-3.5 shrink-0" /> },
                 { id: 'performance', label: t.settingsTabPerformance, icon: <Wrench className="w-3.5 h-3.5 shrink-0" /> },
+                { id: 'integrations', label: t.settingsTabIntegrations, icon: <Code2 className="w-3.5 h-3.5 shrink-0" /> },
               ] as const
             ).map((item) => (
               <button
                 key={item.id}
                 type="button"
+                data-testid={`settings-tab-${item.id}`}
                 onClick={() => setTab(item.id)}
                 className={`w-full flex items-center gap-2 px-2.5 py-2 rounded text-left text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   tab === item.id
@@ -252,6 +260,69 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                   <div>GPU Backend: wgpu (DirectX 12 / Vulkan)</div>
                   <div>Plugin ABI: .rcplug v1.0 (WGSL + C-ABI cdylib)</div>
+                </div>
+              </div>
+            )}
+
+            {tab === 'integrations' && (
+              <div className="space-y-4">
+                <div className="space-y-1">
+                  <h3 className="text-xs font-semibold text-[#1A1A1A] dark:text-[#E8E8E8]">
+                    {t.agentSchemaModalTitle}
+                  </h3>
+                  <p className="text-[11px] leading-relaxed text-[#5A5A5A] dark:text-[#9A9A9A]">
+                    {t.settingsIntegrationsDesc}
+                  </p>
+                </div>
+
+                <div className="p-3 rounded border border-[#D4D4D4] dark:border-[#2A2A2A] bg-[#EFEFEF] dark:bg-[#141414] space-y-1.5 text-[11px] font-mono-tabular text-[#555555] dark:text-[#969696]">
+                  <div className="font-semibold text-[#222222] dark:text-[#D8D8D8]">
+                    {t.agentTransportStatus}
+                  </div>
+                  <div>Protocol: rustcut-agent-v1 · v1.1.0</div>
+                  <div>Schema: JSON Schema Draft 2020-12 (.rcproj)</div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {onOpenSchemaModal && (
+                    <button
+                      type="button"
+                      data-testid="btn-settings-open-schema"
+                      onClick={() => {
+                        onClose();
+                        onOpenSchemaModal();
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-[#222222] text-white dark:bg-[#E59A3C] dark:text-[#111111] hover:opacity-90 cursor-pointer"
+                    >
+                      <Code2 className="w-3.5 h-3.5" />
+                      <span>{t.settingsOpenSchemaBtn}</span>
+                    </button>
+                  )}
+                  {onOpenAutomationDrawer && (
+                    <button
+                      type="button"
+                      data-testid="btn-settings-open-drawer"
+                      onClick={() => {
+                        onClose();
+                        onOpenAutomationDrawer();
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium border border-[#CCCCCC] dark:border-[#323232] bg-white dark:bg-[#1E1E1E] text-[#222222] dark:text-[#E0E0E0] hover:border-[#E59A3C] cursor-pointer"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#2F8F83]" />
+                      <span>{t.settingsOpenDrawerBtn}</span>
+                    </button>
+                  )}
+                  {onDownloadSchema && (
+                    <button
+                      type="button"
+                      data-testid="btn-settings-download-schema"
+                      onClick={onDownloadSchema}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium border border-[#CCCCCC] dark:border-[#323232] bg-white dark:bg-[#1E1E1E] text-[#222222] dark:text-[#E0E0E0] hover:border-[#E59A3C] cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#E59A3C]" />
+                      <span>{t.agentDownloadSchemaBtn}</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}

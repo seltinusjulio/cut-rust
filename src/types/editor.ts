@@ -198,6 +198,28 @@ export interface TransformKeyframe {
   easing: EasingType;
 }
 
+export type ClipSemanticRole =
+  | 'a-roll'
+  | 'b-roll'
+  | 'bumper-in'
+  | 'bumper-out'
+  | 'lower-third'
+  | 'subtitle'
+  | 'title'
+  | 'color-grade'
+  | 'voice'
+  | 'music'
+  | 'sfx'
+  | 'nested-master';
+
+export type MarkerSemanticTag =
+  | 'cut'
+  | 'b-roll-cue'
+  | 'chapter'
+  | 'lower-third-cue'
+  | 'review'
+  | 'note';
+
 export interface Clip {
   id: string;
   trackId: string;
@@ -232,6 +254,9 @@ export interface Clip {
   linkedProjectSnapshot?: ProjectDocument;
   linkedAudioGain?: number; // 0..200 percent (default 100)
   linkedAudioMuted?: boolean;
+  // Agent-Native Semantic Metadata
+  semanticRole?: ClipSemanticRole;
+  agentNotes?: string;
 }
 
 export type MarkerColor = 'amber' | 'teal' | 'rose' | 'sky';
@@ -241,6 +266,7 @@ export interface TimelineMarker {
   time: number; // seconds
   label: string;
   color: MarkerColor;
+  semanticTag?: MarkerSemanticTag;
 }
 
 export interface InOutRange {
@@ -360,3 +386,335 @@ export interface LutPresetDefinition {
   highlightTint: [number, number, number];
   swatchColors: [string, string, string];
 }
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Agent-Native Command Protocol, Timeline Digest, & Browser/MCP Bridge Types
+// ──────────────────────────────────────────────────────────────────────────────
+
+export type AgentCommand =
+  | {
+      type: 'add_clip_from_media';
+      mediaId: string;
+      trackId?: string;
+      trackCode?: string;
+      startTime: number;
+      duration?: number;
+      name?: string;
+      semanticRole?: ClipSemanticRole;
+      agentNotes?: string;
+    }
+  | {
+      type: 'add_text_clip';
+      presetId: string;
+      trackId?: string;
+      trackCode?: string;
+      startTime: number;
+      duration?: number;
+      content?: string;
+      subContent?: string;
+      metaContent?: string;
+      name?: string;
+      semanticRole?: ClipSemanticRole;
+      agentNotes?: string;
+    }
+  | {
+      type: 'add_linked_project_clip';
+      linkedProjectId: string;
+      trackId?: string;
+      trackCode?: string;
+      startTime: number;
+      name?: string;
+      linkedAudioGain?: number;
+      linkedAudioMuted?: boolean;
+      semanticRole?: ClipSemanticRole;
+      agentNotes?: string;
+    }
+  | {
+      type: 'split_clip';
+      clipId: string;
+      time: number;
+    }
+  | {
+      type: 'update_clip';
+      clipId: string;
+      patch: {
+        name?: string;
+        startTime?: number;
+        duration?: number;
+        trimIn?: number;
+        speed?: number;
+        semanticRole?: ClipSemanticRole;
+        agentNotes?: string;
+        blendMode?: BlendMode;
+        crop?: Partial<CropConfig>;
+        transform?: Partial<TransformConfig>;
+        audio?: Partial<AudioClipConfig>;
+        linkedAudioGain?: number;
+        linkedAudioMuted?: boolean;
+        text?: {
+          content?: string;
+          subContent?: string;
+          metaContent?: string;
+          fontSize?: number;
+        };
+      };
+    }
+  | {
+      type: 'delete_clip';
+      clipId: string;
+      ripple?: boolean;
+    }
+  | {
+      type: 'set_transition';
+      clipId: string;
+      transitionIn?: TransitionType;
+      transitionInDuration?: number;
+      transitionOut?: TransitionType;
+      transitionOutDuration?: number;
+      transitionEasing?: EasingType;
+    }
+  | {
+      type: 'apply_color_grade';
+      clipId?: string;
+      startTime?: number;
+      duration?: number;
+      name?: string;
+      colorGrade: Partial<ColorGradeConfig>;
+      semanticRole?: ClipSemanticRole;
+    }
+  | {
+      type: 'add_marker';
+      time: number;
+      label: string;
+      color?: MarkerColor;
+      semanticTag?: MarkerSemanticTag;
+    }
+  | {
+      type: 'set_in_out';
+      inTime?: number | null;
+      outTime?: number | null;
+      clear?: boolean;
+    }
+  | {
+      type: 'sync_linked_projects';
+      forceMatchDurationClipId?: string;
+    }
+  | {
+      type: 'rename_project';
+      name: string;
+    }
+  | {
+      type: 'close_video_gaps';
+      trackId?: string;
+      trackCode?: string;
+    }
+  | {
+      type: 'auto_tag_semantic_roles';
+      overwriteExisting?: boolean;
+    }
+  | {
+      type: 'batch_insert_broll_at_markers';
+      mediaIds?: string[];
+      trackId?: string;
+      trackCode?: string;
+      clipDuration?: number;
+      markerTag?: MarkerSemanticTag;
+    };
+
+export type ProjectAuditSeverity = 'error' | 'warning' | 'info';
+
+export interface ProjectAuditIssue {
+  id: string;
+  severity: ProjectAuditSeverity;
+  code: string;
+  targetType: 'project' | 'track' | 'clip' | 'marker';
+  targetId: string;
+  field?: string;
+  messageId: string;
+  messageEn: string;
+  fixCommand?: AgentCommand;
+}
+
+export interface ProjectAuditReport {
+  schemaVersion: '1.0.0';
+  valid: boolean;
+  errorCount: number;
+  warningCount: number;
+  infoCount: number;
+  fixableCount: number;
+  issues: ProjectAuditIssue[];
+}
+
+export interface AgentSessionLogEntry {
+  id: string;
+  timestamp: string;
+  source: 'ui' | 'window-api' | 'postMessage' | 'autofix';
+  commandCount: number;
+  ok: boolean;
+  summary: string;
+}
+
+export interface AgentValidationIssue {
+  commandIndex: number;
+  commandType: string;
+  field: string;
+  code: string;
+  message: string;
+}
+
+export interface AgentDiffSummary {
+  addedClips: Array<{ id: string; name: string; trackId: string; startTime: number; duration: number; semanticRole?: ClipSemanticRole }>;
+  updatedClips: Array<{ id: string; name: string; fields: string[] }>;
+  removedClips: Array<{ id: string; name: string }>;
+  addedMarkers: Array<{ id: string; time: number; label: string; semanticTag?: MarkerSemanticTag }>;
+  durationBefore: number;
+  durationAfter: number;
+  projectNameChanged?: { from: string; to: string };
+}
+
+export interface AgentExecutionResult {
+  ok: boolean;
+  dryRun: boolean;
+  appliedCount: number;
+  issues: AgentValidationIssue[];
+  diff: AgentDiffSummary;
+  createdIds: string[];
+  nextProject: ProjectDocument;
+}
+
+export interface TimelineDigestGap {
+  trackCode: string;
+  startTime: number;
+  endTime: number;
+  duration: number;
+}
+
+export interface TimelineDigestOverlap {
+  trackCode: string;
+  clipAId: string;
+  clipBId: string;
+  overlapStart: number;
+  overlapEnd: number;
+}
+
+export interface TimelineDigest {
+  schemaVersion: '1.0.0';
+  project: {
+    id: string;
+    name: string;
+    resolutionId: ResolutionPresetId;
+    fps: number;
+    contentDuration: number;
+    inOutRange: InOutRange;
+  };
+  tracks: Array<{
+    id: string;
+    code: string;
+    type: TrackType;
+    visible: boolean;
+    locked: boolean;
+    muted?: boolean;
+    solo?: boolean;
+    clipCount: number;
+  }>;
+  clips: Array<{
+    id: string;
+    trackId: string;
+    trackCode: string;
+    type: TrackType;
+    name: string;
+    startTime: number;
+    endTime: number;
+    duration: number;
+    speed: number;
+    semanticRole?: ClipSemanticRole;
+    agentNotes?: string;
+    mediaId?: string;
+    linkedProjectId?: string;
+    linkedProjectName?: string;
+    linkedSourceDuration?: number;
+    textPreview?: string;
+    lutId?: string;
+    audioVolume?: number;
+    audioMuted?: boolean;
+  }>;
+  markers: Array<{
+    id: string;
+    time: number;
+    label: string;
+    color: MarkerColor;
+    semanticTag?: MarkerSemanticTag;
+  }>;
+  availableMedia: Array<{
+    id: string;
+    name: string;
+    kind: MediaAsset['kind'];
+    duration: number;
+  }>;
+  availableLinkedProjects: Array<{
+    id: string;
+    name: string;
+    clipCount: number;
+    contentDuration: number;
+    linkable: boolean;
+  }>;
+  diagnostics: {
+    videoGaps: TimelineDigestGap[];
+    overlaps: TimelineDigestOverlap[];
+  };
+}
+
+export interface AgentToolSchema {
+  name: string;
+  category: 'inspect' | 'command' | 'visual' | 'history';
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+export interface AgentCapturedFrame {
+  time: number;
+  width: number;
+  height: number;
+  dataUrl: string;
+}
+
+export interface RustCutAgentBridge {
+  version: '1.1.0';
+  getManifest: () => {
+    name: string;
+    version: string;
+    protocol: 'rustcut-agent-v1';
+    tools: AgentToolSchema[];
+    supportedCommands: string[];
+  };
+  getProjectSchema: () => Record<string, unknown>;
+  getDigest: () => TimelineDigest;
+  auditProject: () => ProjectAuditReport;
+  getProject: () => ProjectDocument;
+  listLibraryProjects: () => Array<{
+    id: string;
+    name: string;
+    clipCount: number;
+    contentDuration: number;
+    linkable: boolean;
+  }>;
+  dryRun: (commands: AgentCommand[]) => Omit<AgentExecutionResult, 'nextProject'>;
+  dispatch: (commands: AgentCommand[]) => Omit<AgentExecutionResult, 'nextProject'>;
+  autoFixAll: () => Omit<AgentExecutionResult, 'nextProject'>;
+  getSessionLog: () => AgentSessionLogEntry[];
+  undo: () => boolean;
+  redo: () => boolean;
+  seek: (time: number) => number;
+  captureFrame: (time: number, options?: { maxWidth?: number }) => AgentCapturedFrame | null;
+  captureContactSheet: (
+    times: number[],
+    options?: { maxWidth?: number }
+  ) => AgentCapturedFrame[];
+}
+
+declare global {
+  interface Window {
+    __RUSTCUT_AGENT__?: RustCutAgentBridge;
+  }
+}
+

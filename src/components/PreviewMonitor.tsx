@@ -98,6 +98,9 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
   const stageBoxRef = useRef<HTMLDivElement>(null);
   const previewStageRef = useRef<HTMLDivElement>(null);
   const lastHistTsRef = useRef(0);
+  const lastHistogramRef = useRef<RgbHistogramBins | null>(null);
+  const onHistogramChangeRef = useRef(onHistogramChange);
+  onHistogramChangeRef.current = onHistogramChange;
 
   const resolution =
     RESOLUTION_PRESETS.find((r) => r.id === project.settings.resolutionId) ??
@@ -131,6 +134,17 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
     const cache = mediaCacheRef.current;
     let mounted = true;
 
+    const histogramsEqual = (a: RgbHistogramBins | null, b: RgbHistogramBins): boolean => {
+      if (!a) return false;
+      if (a.r.length !== b.r.length || a.g.length !== b.g.length || a.b.length !== b.b.length) {
+        return false;
+      }
+      for (let i = 0; i < a.r.length; i++) {
+        if (a.r[i] !== b.r[i] || a.g[i] !== b.g[i] || a.b[i] !== b.b[i]) return false;
+      }
+      return true;
+    };
+
     const triggerDraw = () => {
       if (!mounted) return;
       const canvas = canvasRef.current;
@@ -155,7 +169,11 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
         const now = performance.now();
         if (!isPlaying || now - lastHistTsRef.current > 120) {
           lastHistTsRef.current = now;
-          onHistogramChange(computeRgbHistogram(ctx, canvasWidth, canvasHeight));
+          const nextHist = computeRgbHistogram(ctx, canvasWidth, canvasHeight);
+          if (!histogramsEqual(lastHistogramRef.current, nextHist)) {
+            lastHistogramRef.current = nextHist;
+            onHistogramChangeRef.current(nextHist);
+          }
         }
       }
     };
@@ -194,9 +212,6 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
     lutSplitEnabled,
     lutSplitRatio,
     shouldComputeHistogram,
-    onHistogramChange,
-    canvasRef,
-    mediaCacheRef,
   ]);
 
   // Non-passive native wheel listener for frame-accurate scrub & Ctrl+Wheel clip scaling

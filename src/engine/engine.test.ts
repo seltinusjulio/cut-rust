@@ -81,7 +81,21 @@ import {
   createSeedStage1Project,
   upsertProjectInLibrary,
 } from './projectLibraryStore';
-import type { Clip, MediaAsset, ProjectDocument, Track, TransformKeyframe } from '../types/editor';
+import {
+  buildBRollAtMarkersRecipe,
+  buildStage2PackagingRecipe,
+  buildTimelineDigest,
+  executeAgentBatch,
+  getAgentToolManifest,
+  parseAgentCommandsJson,
+} from './agentEngine';
+import {
+  buildAutoFixBatch,
+  getProjectJsonSchema,
+  inferClipSemanticRole,
+  validateProjectDocument,
+} from './agentSchemaEngine';
+import type { AgentCommand, Clip, MediaAsset, ProjectDocument, Track, TransformKeyframe } from '../types/editor';
 
 const sampleClip: Clip = {
   id: 'clip-1',
@@ -1304,4 +1318,439 @@ test('.rcproj serialization round-trip preserves nested clip fields and upsertPr
   assert.equal(list2[0].id, stage1.id);
   assert.equal(list2[0].name, 'Stage 1 v2');
 });
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Stage 5: Agent-Native Command API, Semantic Metadata & Timeline Digest Tests
+// ──────────────────────────────────────────────────────────────────────────────
+
+test('getAgentToolManifest exposes MCP-compatible protocol and all supported commands', () => {
+  const manifest = getAgentToolManifest();
+  assert.equal(manifest.protocol, 'rustcut-agent-v1');
+  assert.ok(manifest.tools.some((t) => t.name === 'rustcut.getDigest'));
+  assert.ok(manifest.tools.some((t) => t.name === 'rustcut.dryRun'));
+  assert.ok(manifest.tools.some((t) => t.name === 'rustcut.dispatch'));
+  assert.ok(manifest.tools.some((t) => t.name === 'rustcut.captureFrame'));
+  assert.ok(manifest.supportedCommands.includes('add_linked_project_clip'));
+  assert.ok(manifest.supportedCommands.includes('add_text_clip'));
+  assert.ok(manifest.supportedCommands.includes('split_clip'));
+});
+
+test('buildTimelineDigest reports semantic metadata and detects V1 gaps and same-track overlaps', () => {
+  const stage1 = createSeedStage1Project();
+  const clipA: Clip = {
+    ...sampleClip,
+    id: 'c_a',
+    startTime: 1.5, // creates 0..1.5s gap on V1
+    duration: 4.0,
+    semanticRole: 'a-roll',
+    agentNotes: 'Opening statement',
+  };
+  const clipB: Clip = {
+    ...sampleClip,
+    id: 'c_b',
+    startTime: 4.5, // overlaps c_a from 4.5..5.5s
+    duration: 3.0,
+    semanticRole: 'b-roll',
+  };
+  const doc: ProjectDocument = {
+    ...sampleProject,
+    id: 'proj_digest_test',
+    clips: [clipA, clipB],
+    markers: [{ id: 'm1', time: 2.0, label: 'Cut here', color: 'amber', semanticTag: 'cut' }],
+  };
+
+  const digest = buildTimelineDigest(doc, new Map([[stage1.id, stage1]]));
+  assert.equal(digest.project.contentDuration, 7.5);
+  assert.equal(digest.clips[0].semanticRole, 'a-roll');
+  assert.equal(digest.clips[0].agentNotes, 'Opening statement');
+  assert.equal(digest.markers[0].semanticTag, 'cut');
+  assert.equal(digest.diagnostics.videoGaps.length, 1);
+  assert.equal(digest.diagnostics.videoGaps[0].duration, 1.5);
+  assert.equal(digest.diagnostics.overlaps.length, 1);
+  assert.equal(digest.diagnostics.overlaps[0].clipAId, 'c_a');
+  assert.equal(digest.diagnostics.overlaps[0].clipBId, 'c_b');
+  assert.equal(digest.availableLinkedProjects.length, 1);
+  assert.equal(digest.availableLinkedProjects[0].linkable, true);
+});
+
+test('parseAgentCommandsJson accepts array or wrapper object and rejects invalid payloads', () => {
+  const arrOk = parseAgentCommandsJson('[{"type":"rename_project","name":"Final"}]');
+  assert.equal(arrOk.ok, true);
+  if (arrOk.ok) assert.equal(arrOk.commands.length, 1);
+
+  const objOk = parseAgentCommandsJson('{"commands":[{"type":"add_marker","time":1,"label":"M1"}]}');
+  assert.equal(objOk.ok, true);
+  if (objOk.ok) assert.equal(objOk.commands[0].type, 'add_marker');
+
+  const badJson = parseAgentCommandsJson('{not valid json');
+  assert.equal(badJson.ok, false);
+
+  const badShape = parseAgentCommandsJson('[{"foo":"bar"}]');
+  assert.equal(badShape.ok, false);
+});
+
+test('executeAgentBatch runs Stage 2 packaging recipe cleanly in dryRun and apply modes', () => {
+  const stage1 = createSeedStage1Project();
+  const baseStage2: ProjectDocument = {
+    ...stage1,
+    id: 'proj_stage2_pkg',
+    name: 'Tahap 2 · Kemasan',
+    clips: [],
+    markers: [],
+  };
+  const libMap = new Map([[stage1.id, stage1]]);
+  const recipe = buildStage2PackagingRecipe(baseStage2, libMap);
+
+  // Dry-run must NOT mutate baseStage2 and returns original reference
+  const dry = executeAgentBatch(baseStage2, recipe, {
+    dryRun: true,
+    linkedProjectsMap: libMap,
+    idSeed: 500,
+  });
+  assert.equal(dry.ok, true);
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.appliedCount, recipe.length);
+  assert.equal(dry.nextProject, baseStage2);
+  assert.ok(dry.diff.addedClips.length >= 3);
+  assert.ok(dry.diff.addedMarkers.length >= 2);
+  assert.ok(dry.diff.durationAfter >= 8);
+
+  // Apply commits all clips + markers atomically
+  const applied = executeAgentBatch(baseStage2, recipe, {
+    dryRun: false,
+    linkedProjectsMap: libMap,
+    idSeed: 500,
+  });
+  assert.equal(applied.ok, true);
+  assert.equal(applied.dryRun, false);
+  assert.ok(applied.nextProject.clips.some((c) => c.linkedProjectId === stage1.id && c.semanticRole === 'nested-master'));
+  assert.ok(applied.nextProject.clips.some((c) => c.semanticRole === 'lower-third'));
+  assert.ok(applied.nextProject.clips.some((c) => c.semanticRole === 'b-roll'));
+  assert.ok((applied.nextProject.markers ?? []).some((m) => m.semanticTag === 'b-roll-cue'));
+});
+
+test('executeAgentBatch aborts atomically on invalid media, locked track, or circular link', () => {
+  const stage1 = createSeedStage1Project();
+  const lockedProject: ProjectDocument = {
+    ...stage1,
+    tracks: stage1.tracks.map((t) => (t.code === 'V1' ? { ...t, locked: true } : t)),
+  };
+  const libMap = new Map([[lockedProject.id, lockedProject]]);
+
+  const badBatch: AgentCommand[] = [
+    { type: 'rename_project', name: 'Should Not Commit' },
+    { type: 'add_clip_from_media', mediaId: 'nonexistent-media', startTime: 0 },
+    { type: 'add_linked_project_clip', linkedProjectId: lockedProject.id, startTime: 0 }, // self-cycle!
+    { type: 'delete_clip', clipId: 's1_v1_take1' }, // locked track!
+  ];
+
+  const res = executeAgentBatch(lockedProject, badBatch, {
+    dryRun: false,
+    linkedProjectsMap: libMap,
+  });
+  assert.equal(res.ok, false);
+  assert.equal(res.appliedCount, 0);
+  assert.equal(res.nextProject, lockedProject); // zero partial mutation!
+  assert.equal(res.nextProject.name, lockedProject.name);
+  const codes = new Set(res.issues.map((iss) => iss.code));
+  assert.ok(codes.has('MEDIA_NOT_FOUND'));
+  assert.ok(codes.has('CIRCULAR_PROJECT_LINK'));
+  assert.ok(codes.has('TRACK_LOCKED'));
+});
+
+test('executeAgentBatch handles split_clip, update_clip, set_transition, apply_color_grade, and ripple delete_clip', () => {
+  const stage1 = createSeedStage1Project();
+  const commands: AgentCommand[] = [
+    { type: 'split_clip', clipId: 's1_v1_take1', time: 2.0 },
+    {
+      type: 'update_clip',
+      clipId: 's1_v1_take1',
+      patch: {
+        semanticRole: 'a-roll',
+        agentNotes: 'Clean opening half',
+        crop: { top: 5, bottom: 5 },
+      },
+    },
+    {
+      type: 'set_transition',
+      clipId: 's1_v1_take2',
+      transitionIn: 'zoom-in',
+      transitionInDuration: 0.5,
+    },
+    {
+      type: 'apply_color_grade',
+      clipId: 's1_c1_grade',
+      colorGrade: { contrast: 18, saturation: 12 },
+    },
+    { type: 'delete_clip', clipId: 's1_v1_take1', ripple: true },
+  ];
+
+  const res = executeAgentBatch(stage1, commands, { dryRun: false, idSeed: 777 });
+  assert.equal(res.ok, true);
+  assert.equal(res.appliedCount, 5);
+  assert.equal(res.nextProject.clips.find((c) => c.id === 's1_v1_take1'), undefined);
+  const take2 = res.nextProject.clips.find((c) => c.id === 's1_v1_take2');
+  assert.ok(take2);
+  assert.equal(take2.transitionIn, 'zoom-in');
+  assert.equal(take2.startTime, 2); // rippled left by 2.0s after deleting first half
+  const grade = res.nextProject.clips.find((c) => c.id === 's1_c1_grade');
+  assert.equal(grade?.colorGrade?.contrast, 18);
+});
+
+test('.rcproj serialization round-trip preserves Clip semanticRole, agentNotes, and Marker semanticTag', () => {
+  const taggedClip: Clip = {
+    ...sampleClip,
+    semanticRole: 'b-roll',
+    agentNotes: 'Cutaway illustration for chapter 2',
+  };
+  const doc: ProjectDocument = {
+    ...sampleProject,
+    clips: [taggedClip],
+    markers: [
+      { id: 'mk_sem', time: 3.5, label: 'Insert B-Roll', color: 'teal', semanticTag: 'b-roll-cue' },
+    ],
+  };
+
+  const parsed = parseProjectFile(serializeProjectFile(doc));
+  assert.equal(parsed.clips[0].semanticRole, 'b-roll');
+  assert.equal(parsed.clips[0].agentNotes, 'Cutaway illustration for chapter 2');
+  assert.equal(parsed.markers?.[0].semanticTag, 'b-roll-cue');
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Stage 6: Agent-Native Tahap 2 (JSON Schema, Health Linter, Auto-Fix, Automation)
+// ──────────────────────────────────────────────────────────────────────────────
+
+test('getProjectJsonSchema returns valid Draft 2020-12 schema covering semantic & Live Link fields', () => {
+  const schema = getProjectJsonSchema() as Record<string, unknown>;
+  assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema');
+  assert.equal(schema.type, 'object');
+  const defs = schema.$defs as Record<string, { properties?: Record<string, unknown> }>;
+  assert.ok(defs.Clip?.properties?.semanticRole);
+  assert.ok(defs.Clip?.properties?.agentNotes);
+  assert.ok(defs.Clip?.properties?.linkedProjectId);
+  assert.ok(defs.TimelineMarker?.properties?.semanticTag);
+  assert.ok(defs.AudioClipConfig?.properties?.ducking);
+
+  const manifest = getAgentToolManifest();
+  assert.equal(manifest.version, '1.1.0');
+  assert.ok(manifest.tools.some((t) => t.name === 'rustcut.auditProject'));
+  assert.ok(manifest.tools.some((t) => t.name === 'rustcut.getProjectSchema'));
+  assert.ok(manifest.tools.some((t) => t.name === 'rustcut.autoFixAll'));
+  assert.ok(manifest.supportedCommands.includes('close_video_gaps'));
+  assert.ok(manifest.supportedCommands.includes('auto_tag_semantic_roles'));
+  assert.ok(manifest.supportedCommands.includes('batch_insert_broll_at_markers'));
+});
+
+test('validateProjectDocument detects structural errors (orphan track, missing media, circular link, invalid timing)', () => {
+  const badProj: ProjectDocument = {
+    ...sampleProject,
+    id: 'proj_broken_struct',
+    clips: [
+      { ...sampleClip, id: 'c_orphan', trackId: 'nonexistent-track', mediaId: 'missing-media' },
+      { ...sampleClip, id: 'c_badtime', startTime: -2, duration: 0.05, speed: 0 },
+      {
+        ...sampleClip,
+        id: 'c_self_cycle',
+        mediaId: undefined,
+        linkedProjectId: 'proj_broken_struct',
+        linkedProjectName: 'Self',
+        linkedProjectSnapshot: { ...sampleProject, id: 'proj_broken_struct', clips: [] },
+      },
+    ],
+  };
+
+  const report = validateProjectDocument(badProj, new Map([[badProj.id, badProj]]));
+  assert.equal(report.valid, false);
+  assert.ok(report.errorCount >= 4);
+  const codes = new Set(report.issues.map((i) => i.code));
+  assert.ok(codes.has('ORPHAN_TRACK_REF'));
+  assert.ok(codes.has('MISSING_MEDIA_REF'));
+  assert.ok(codes.has('INVALID_TIMING'));
+  assert.ok(codes.has('CIRCULAR_PROJECT_LINK'));
+});
+
+test('validateProjectDocument detects editorial warnings & info issues with actionable fixCommands', () => {
+  const stage1 = createSeedStage1Project();
+  const staleNested = createNestedProjectClip(stage1, 'track-v1', 2.0, 301); // 0..2s gap on V1!
+  const updatedStage1: ProjectDocument = {
+    ...stage1,
+    clips: stage1.clips.map((c) => (c.id === 's1_v1_take2' ? { ...c, duration: 6.0 } : c)), // grows 8s -> 10s
+  };
+
+  const voiceClip: Clip = {
+    ...sampleClip,
+    id: 'c_voice',
+    trackId: 'track-a1',
+    type: 'audio',
+    name: 'Mic Narasi',
+    mediaId: 'audio-narration-sample',
+    startTime: 0,
+    duration: 6,
+    audio: { volume: 185, muted: false, pan: 0, fadeIn: 0, fadeOut: 0 },
+  };
+  const musicClip: Clip = {
+    ...sampleClip,
+    id: 'c_music',
+    trackId: 'track-a2',
+    type: 'audio',
+    name: 'Piano Background',
+    mediaId: 'audio-piano-reflection',
+    startTime: 0,
+    duration: 8,
+    audio: { volume: 70, muted: false, pan: 0, fadeIn: 0, fadeOut: 0, ducking: 0 },
+  };
+
+  const doc: ProjectDocument = {
+    ...stage1,
+    id: 'proj_audit_warnings',
+    clips: [staleNested, voiceClip, musicClip],
+    markers: [{ id: 'mk_oob', time: 99, label: 'Far Marker', color: 'rose' }],
+  };
+
+  const report = validateProjectDocument(doc, new Map([[updatedStage1.id, updatedStage1]]));
+  assert.equal(report.valid, true);
+  const codes = new Set(report.issues.map((i) => i.code));
+  assert.ok(codes.has('STALE_LINKED_DURATION'));
+  assert.ok(codes.has('V1_TIMELINE_GAP'));
+  assert.ok(codes.has('AUDIO_CLIPPING_RISK'));
+  assert.ok(codes.has('MUSIC_DUCKING_MISSING'));
+  assert.ok(codes.has('OUT_OF_RANGE_MARKER'));
+  assert.ok(codes.has('MISSING_SEMANTIC_ROLE'));
+  assert.ok(report.fixableCount >= 5);
+});
+
+test('buildAutoFixBatch + executeAgentBatch resolves gaps, stale nested link, clipping, ducking, and missing roles atomically', () => {
+  const stage1 = createSeedStage1Project();
+  const staleNested = createNestedProjectClip(stage1, 'track-v1', 2.0, 401);
+  const updatedStage1: ProjectDocument = {
+    ...stage1,
+    clips: stage1.clips.map((c) => (c.id === 's1_v1_take2' ? { ...c, duration: 6.0 } : c)),
+  };
+
+  const voiceClip: Clip = {
+    ...sampleClip,
+    id: 'c_voice_fix',
+    trackId: 'track-a1',
+    type: 'audio',
+    name: 'Mic Narasi',
+    mediaId: 'audio-narration-sample',
+    startTime: 0,
+    duration: 6,
+    audio: { volume: 185, muted: false, pan: 0, fadeIn: 0, fadeOut: 0 },
+  };
+  const musicClip: Clip = {
+    ...sampleClip,
+    id: 'c_music_fix',
+    trackId: 'track-a2',
+    type: 'audio',
+    name: 'Piano Background',
+    mediaId: 'audio-piano-reflection',
+    startTime: 0,
+    duration: 8,
+    audio: { volume: 70, muted: false, pan: 0, fadeIn: 0, fadeOut: 0, ducking: 0 },
+  };
+
+  const doc: ProjectDocument = {
+    ...stage1,
+    id: 'proj_autofix_e2e',
+    clips: [staleNested, voiceClip, musicClip],
+    markers: [],
+  };
+
+  const libMap = new Map([[updatedStage1.id, updatedStage1]]);
+  const beforeReport = validateProjectDocument(doc, libMap);
+  assert.ok(beforeReport.warningCount >= 4);
+  assert.ok(beforeReport.infoCount >= 3);
+
+  const fixBatch = buildAutoFixBatch(beforeReport);
+  assert.ok(fixBatch.length > 0);
+
+  const execRes = executeAgentBatch(doc, fixBatch, {
+    dryRun: false,
+    linkedProjectsMap: libMap,
+    idSeed: 900,
+  });
+  assert.equal(execRes.ok, true);
+
+  const afterReport = validateProjectDocument(execRes.nextProject, libMap);
+  assert.equal(afterReport.errorCount, 0);
+  assert.equal(afterReport.warningCount, 0);
+  assert.equal(afterReport.infoCount, 0);
+  assert.equal(execRes.nextProject.clips.find((c) => c.id === staleNested.id)?.startTime, 0);
+  assert.equal(execRes.nextProject.clips.find((c) => c.id === staleNested.id)?.duration, 10);
+  assert.equal(execRes.nextProject.clips.find((c) => c.id === 'c_voice_fix')?.audio?.volume, 120);
+  assert.equal(execRes.nextProject.clips.find((c) => c.id === 'c_music_fix')?.audio?.ducking, 60);
+});
+
+test('close_video_gaps packs V1 clips tightly to zero and blocks when track is locked', () => {
+  const stage1 = createSeedStage1Project();
+  const gapped: ProjectDocument = {
+    ...stage1,
+    clips: stage1.clips.map((c) =>
+      c.id === 's1_v1_take1'
+        ? { ...c, startTime: 1.5 }
+        : c.id === 's1_v1_take2'
+        ? { ...c, startTime: 8.0 }
+        : c
+    ),
+  };
+
+  const res = executeAgentBatch(gapped, [{ type: 'close_video_gaps', trackCode: 'V1' }]);
+  assert.equal(res.ok, true);
+  assert.equal(res.nextProject.clips.find((c) => c.id === 's1_v1_take1')?.startTime, 0);
+  assert.equal(res.nextProject.clips.find((c) => c.id === 's1_v1_take2')?.startTime, 4);
+
+  const locked: ProjectDocument = {
+    ...gapped,
+    tracks: gapped.tracks.map((t) => (t.code === 'V1' ? { ...t, locked: true } : t)),
+  };
+  const blocked = executeAgentBatch(locked, [{ type: 'close_video_gaps', trackCode: 'V1' }]);
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.issues[0].code, 'TRACK_LOCKED');
+});
+
+test('auto_tag_semantic_roles infers accurate roles and preserves manual tags unless overwriteExisting is true', () => {
+  const stage1 = createSeedStage1Project();
+  const untagged: ProjectDocument = {
+    ...stage1,
+    clips: stage1.clips.map((c) => ({
+      ...c,
+      semanticRole: c.id === 's1_v1_take1' ? 'bumper-in' : undefined,
+    })),
+  };
+
+  const resKeep = executeAgentBatch(untagged, [
+    { type: 'auto_tag_semantic_roles', overwriteExisting: false },
+  ]);
+  assert.equal(resKeep.ok, true);
+  assert.equal(resKeep.nextProject.clips.find((c) => c.id === 's1_v1_take1')?.semanticRole, 'bumper-in');
+  assert.equal(resKeep.nextProject.clips.find((c) => c.id === 's1_v1_take2')?.semanticRole, 'a-roll');
+  assert.equal(resKeep.nextProject.clips.find((c) => c.id === 's1_c1_grade')?.semanticRole, 'color-grade');
+  assert.equal(resKeep.nextProject.clips.find((c) => c.id === 's1_a1_mic')?.semanticRole, 'voice');
+
+  const resOverwrite = executeAgentBatch(untagged, [
+    { type: 'auto_tag_semantic_roles', overwriteExisting: true },
+  ]);
+  assert.equal(resOverwrite.ok, true);
+  assert.equal(resOverwrite.nextProject.clips.find((c) => c.id === 's1_v1_take1')?.semanticRole, 'a-roll');
+  assert.equal(inferClipSemanticRole({ ...sampleClip, name: 'Bumper Penutup' }), 'bumper-out');
+});
+
+test('batch_insert_broll_at_markers and buildBRollAtMarkersRecipe insert B-Roll on V2 at cue markers', () => {
+  const stage1 = createSeedStage1Project();
+  const recipe = buildBRollAtMarkersRecipe(stage1);
+  const res = executeAgentBatch(stage1, recipe, { dryRun: false, idSeed: 1200 });
+
+  assert.equal(res.ok, true);
+  const bRolls = res.nextProject.clips.filter((c) => c.semanticRole === 'b-roll');
+  assert.equal(bRolls.length, 2);
+  const v2Track = res.nextProject.tracks.find((t) => t.code === 'V2');
+  assert.ok(v2Track);
+  assert.ok(bRolls.every((c) => c.trackId === v2Track.id));
+  assert.ok(bRolls.every((c) => c.transitionIn === 'cross-dissolve'));
+  assert.ok(bRolls[0].startTime < bRolls[1].startTime);
+});
+
+
 

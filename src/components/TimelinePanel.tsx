@@ -225,10 +225,12 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       if (addTrackMenuRef.current && addTrackMenuRef.current.contains(ev.target as Node)) return;
       setAddTrackMenuOpen(false);
     };
+    const onBlur = () => setAddTrackMenuOpen(false);
     window.addEventListener('mousedown', close);
-    window.addEventListener('blur', () => setAddTrackMenuOpen(false));
+    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('mousedown', close);
+      window.removeEventListener('blur', onBlur);
     };
   }, [addTrackMenuOpen]);
 
@@ -1139,7 +1141,11 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                           const snapped = snapEnabled
                             ? snapTime(rawTime, getSnapTargets(), 10 / pixelsPerSecond)
                             : roundPrecision(rawTime, 2);
-                          setLaneDropGuide({ trackId: track.id, timeSec: snapped });
+                          setLaneDropGuide((prev) =>
+                            prev && prev.trackId === track.id && prev.timeSec === snapped
+                              ? prev
+                              : { trackId: track.id, timeSec: snapped }
+                          );
                         }
                       }}
                       onDragLeave={() => {
@@ -1321,11 +1327,13 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                                 e.stopPropagation();
                                 const rect = e.currentTarget.getBoundingClientRect();
                                 const isLeftHalf = e.clientX - rect.left < rect.width / 2;
-                                setClipDropHighlight({
-                                  clipId: clip.id,
-                                  mode: isLeftHalf ? 'transition-in' : 'transition-out',
-                                });
-                                setLaneDropGuide(null);
+                                const nextMode = isLeftHalf ? 'transition-in' : 'transition-out';
+                                setClipDropHighlight((prev) =>
+                                  prev && prev.clipId === clip.id && prev.mode === nextMode
+                                    ? prev
+                                    : { clipId: clip.id, mode: nextMode }
+                                );
+                                setLaneDropGuide((prev) => (prev === null ? prev : null));
                               } else if (
                                 clip.type === 'video' &&
                                 (hasDragType(dt, 'application/x-rustcut-media') ||
@@ -1333,8 +1341,12 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                               ) {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                setClipDropHighlight({ clipId: clip.id, mode: 'replace' });
-                                setLaneDropGuide(null);
+                                setClipDropHighlight((prev) =>
+                                  prev && prev.clipId === clip.id && prev.mode === 'replace'
+                                    ? prev
+                                    : { clipId: clip.id, mode: 'replace' }
+                                );
+                                setLaneDropGuide((prev) => (prev === null ? prev : null));
                               } else if (
                                 clip.type === 'audio' &&
                                 (hasDragType(dt, 'application/x-rustcut-audio') ||
@@ -1342,24 +1354,36 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                               ) {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                setClipDropHighlight({ clipId: clip.id, mode: 'replace' });
-                                setLaneDropGuide(null);
+                                setClipDropHighlight((prev) =>
+                                  prev && prev.clipId === clip.id && prev.mode === 'replace'
+                                    ? prev
+                                    : { clipId: clip.id, mode: 'replace' }
+                                );
+                                setLaneDropGuide((prev) => (prev === null ? prev : null));
                               } else if (
                                 clip.type === 'color' &&
                                 hasDragType(dt, 'application/x-rustcut-lut')
                               ) {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                setClipDropHighlight({ clipId: clip.id, mode: 'replace' });
-                                setLaneDropGuide(null);
+                                setClipDropHighlight((prev) =>
+                                  prev && prev.clipId === clip.id && prev.mode === 'replace'
+                                    ? prev
+                                    : { clipId: clip.id, mode: 'replace' }
+                                );
+                                setLaneDropGuide((prev) => (prev === null ? prev : null));
                               } else if (
                                 (clip.type === 'video' || clip.type === 'color') &&
                                 hasDragType(dt, 'application/x-rustcut-plugin')
                               ) {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                setClipDropHighlight({ clipId: clip.id, mode: 'plugin' });
-                                setLaneDropGuide(null);
+                                setClipDropHighlight((prev) =>
+                                  prev && prev.clipId === clip.id && prev.mode === 'plugin'
+                                    ? prev
+                                    : { clipId: clip.id, mode: 'plugin' }
+                                );
+                                setLaneDropGuide((prev) => (prev === null ? prev : null));
                               }
                             }}
                             onDragLeave={() => {

@@ -7,6 +7,7 @@ import {
   PanelRight,
   Redo2,
   Settings,
+  ShieldCheck,
   Undo2,
 } from 'lucide-react';
 import type { Translations } from '../data/i18n';
@@ -29,6 +30,11 @@ interface TopBarProps {
   onSaveTemplate: () => void;
   onOpenSettings: () => void;
   onOpenShortcuts: () => void;
+  automationDrawerOpen: boolean;
+  onToggleAutomationDrawer: () => void;
+  onOpenSchemaModal: () => void;
+  auditErrorCount: number;
+  auditWarningCount: number;
   onOpenExportModal: () => void;
   t: Translations;
 }
@@ -51,6 +57,11 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSaveTemplate,
   onOpenSettings,
   onOpenShortcuts,
+  automationDrawerOpen,
+  onToggleAutomationDrawer,
+  onOpenSchemaModal,
+  auditErrorCount,
+  auditWarningCount,
   onOpenExportModal,
   t,
 }) => {
@@ -157,6 +168,30 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <span>{t.shortcutsModalTitle}</span>
                 <span className="text-[10px] font-mono-tabular text-[#888888]">?</span>
               </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  onToggleAutomationDrawer();
+                }}
+                className="w-full text-left px-3 py-1.5 text-xs text-[#222222] dark:text-[#DCDCDC] hover:bg-[#E5E5E5] dark:hover:bg-[#2A2A2A] cursor-pointer flex items-center justify-between"
+              >
+                <span>{t.auditDrawerTitle}</span>
+                <span className="text-[10px] font-mono-tabular text-[#888888]">Ctrl+Shift+A</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  onOpenSchemaModal();
+                }}
+                className="w-full text-left px-3 py-1.5 text-xs text-[#222222] dark:text-[#DCDCDC] hover:bg-[#E5E5E5] dark:hover:bg-[#2A2A2A] cursor-pointer flex items-center justify-between"
+              >
+                <span>{t.agentSchemaBtn}...</span>
+                <span className="text-[10px] font-mono-tabular text-[#2F8F83]">MCP</span>
+              </button>
             </div>
           )}
         </div>
@@ -243,15 +278,41 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             onClick={onToggleRight}
             aria-label={t.toggleRightPanel}
-            aria-pressed={!rightCollapsed}
+            aria-pressed={!rightCollapsed && !automationDrawerOpen}
             title={t.toggleRightPanel}
             className={`p-1.5 rounded transition-colors cursor-pointer ${
-              !rightCollapsed
+              !rightCollapsed && !automationDrawerOpen
                 ? 'bg-[#D8D8D8] dark:bg-[#282828] text-[#111111] dark:text-[#F0F0F0]'
                 : 'text-[#666666] dark:text-[#787878] hover:text-[#111111] dark:hover:text-[#D5D5D5]'
             }`}
           >
             <PanelRight className="w-3.5 h-3.5" />
+          </button>
+
+          <span className="h-3.5 w-px bg-[#CFCFCF] dark:bg-[#2C2C2C] mx-0.5" aria-hidden="true" />
+
+          <button
+            type="button"
+            data-testid="btn-toggle-automation-drawer"
+            onClick={onToggleAutomationDrawer}
+            aria-label={t.auditDrawerToggle}
+            aria-pressed={automationDrawerOpen}
+            title={t.auditDrawerToggle}
+            className={`relative p-1.5 rounded transition-colors cursor-pointer ${
+              automationDrawerOpen
+                ? 'bg-[#D8D8D8] dark:bg-[#282828] text-[#B96F12] dark:text-[#E59A3C]'
+                : 'text-[#666666] dark:text-[#787878] hover:text-[#111111] dark:hover:text-[#D5D5D5]'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            {(auditErrorCount > 0 || auditWarningCount > 0) && (
+              <span
+                aria-hidden="true"
+                className={`absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full ${
+                  auditErrorCount > 0 ? 'bg-red-500' : 'bg-[#E59A3C]'
+                }`}
+              />
+            )}
           </button>
         </div>
 

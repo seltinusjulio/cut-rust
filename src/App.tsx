@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, Link2, Upload } from 'lucide-react';
 import type {
+  AgentCapturedFrame,
+  AgentCommand,
+  AgentSessionLogEntry,
   Clip,
   InOutRange,
   RcPlugin,
@@ -10,6 +13,7 @@ import type {
   PreviewQuality,
   ProjectDocument,
   ProjectSettings,
+  RustCutAgentBridge,
   TemplateDocument,
   TextPresetDefinition,
   ThemeMode,
@@ -93,6 +97,20 @@ import {
   serializeClipsToVtt,
   subtitleCuesToTextClips,
 } from './engine/subtitleEngine';
+import {
+  buildTimelineDigest,
+  executeAgentBatch,
+  getAgentToolManifest,
+} from './engine/agentEngine';
+import {
+  buildAutoFixBatch,
+  getProjectJsonSchema,
+  validateProjectDocument,
+} from './engine/agentSchemaEngine';
+import {
+  attachAgentPostMessageBridge,
+  registerWebMcpTools,
+} from './engine/agentTransport';
 import { OnboardingScreen, type RecentProjectEntry } from './components/OnboardingScreen';
 import { SettingsModal } from './components/SettingsModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
@@ -103,6 +121,7 @@ import { PrecisionInspector } from './components/PrecisionInspector';
 import { TimelinePanel } from './components/TimelinePanel';
 import { ExportModal } from './components/ExportModal';
 import { PluginBuilderModal } from './components/PluginBuilderModal';
+import { AgentSchemaModal, AuditAutomationDrawer } from './components/AgentBridgeModal';
 
 const RECENT_STORAGE_KEY = 'rustcut_recent_projects_v1';
 const TAB_ORDER: LeftPanelTab[] = ['templates', 'media', 'text', 'transitions', 'color', 'plugins'];
@@ -240,6 +259,8 @@ export default function App() {
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [pluginModalOpen, setPluginModalOpen] = useState(false);
+  const [automationDrawerOpen, setAutomationDrawerOpen] = useState(false);
+  const [agentSchemaModalOpen, setAgentSchemaModalOpen] = useState(false);
   const [globalFileDragActive, setGlobalFileDragActive] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -262,6 +283,12 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const lastContinuousEditTsRef = useRef<number>(0);
   const dragDepthRef = useRef(0);
+  const currentTimeRef = useRef(currentTime);
+  currentTimeRef.current = currentTime;
+  const savedProjectsRef = useRef(savedProjects);
+  savedProjectsRef.current = savedProjects;
+  const lastSyncedProjectRef = useRef<ProjectDocument | null>(null);
+  const lastMeterUpdateTsRef = useRef<number>(0);
 
   if (!audioEngineRef.current && typeof window !== 'undefined') {
     audioEngineRef.current = new RustCutAudioEngine();
@@ -286,7 +313,10 @@ export default function App() {
     [project.clips, selectedClipId]
   );
   const videoSlotClips = useMemo(
-    () => project.clips.filter((c) => c.type === 'video' && c.trackId === 'track-v1'),
+    () =>
+      project.clips.filter(
+        (c) => c.type === 'video' && c.trackId === 'track-v1' && !c.linkedProjectId
+      ),
     [project.clips]
   );
   const colorClips = useMemo(
@@ -313,12 +343,26 @@ export default function App() {
 
   // Keep saved project library in sync when editing a project that is already in the library
   useEffect(() => {
-    setSavedProjects((prev) => {
-      if (!prev.some((p) => p.id === project.id)) return prev;
-      const next = upsertProjectInLibrary(prev, project);
-      saveProjectsToStorage(next);
-      return next;
-    });
+    if (lastSyncedProjectRef.current === project) return;
+    lastSyncedProjectRef.current = project;
+    const currentLibrary = savedProjectsRef.current;
+    const existing = currentLibrary.find((p) => p.id === project.id);
+    if (!existing) return;
+    // Skip redundant write if the library already stores an identical snapshot
+    if (
+      existing.name === project.name &&
+      existing.clips === project.clips &&
+      existing.tracks === project.tracks &&
+      existing.media === project.media &&
+      existing.settings === project.settings &&
+      existing.markers === project.markers &&
+      existing.inOutRange === project.inOutRange
+    ) {
+      return;
+    }
+    const next = upsertProjectInLibrary(currentLibrary, project);
+    saveProjectsToStorage(next);
+    setSavedProjects(next);
   }, [project]);
 
   const deterministicStereoMeter = useMemo(() => {
@@ -420,6 +464,7 @@ export default function App() {
   useEffect(() => {
     if (!isPlaying || playbackRate === 0) return;
     let rafId = 0;
+    let cancelled = false;
     let lastTs = performance.now();
     const rangeEnd =
       projectInOutRange.outTime !== null &&
@@ -429,31 +474,43 @@ export default function App() {
     const rangeStart = projectInOutRange.inTime !== null ? Math.max(0, projectInOutRange.inTime) : 0;
 
     const tick = (now: number) => {
+      if (cancelled) return;
       const dt = Math.min(0.1, (now - lastTs) / 1000) * playbackRate;
       lastTs = now;
-      setCurrentTime((prev) => {
-        const next = prev + dt;
-        const stopCap =
-          projectInOutRange.outTime !== null && prev <= rangeEnd + 0.05 ? rangeEnd : totalDuration;
-        if (next >= stopCap && playbackRate > 0) {
-          setIsPlaying(false);
-          setPlaybackRate(1);
-          return stopCap;
-        }
-        const stopFloor =
-          projectInOutRange.inTime !== null && prev >= rangeStart - 0.05 ? rangeStart : 0;
-        if (next <= stopFloor && playbackRate < 0) {
-          setIsPlaying(false);
-          setPlaybackRate(1);
-          return stopFloor;
-        }
-        return roundPrecision(next, 3);
-      });
+      const prev = currentTimeRef.current;
+      const next = prev + dt;
+
+      const stopCap =
+        projectInOutRange.outTime !== null && prev <= rangeEnd + 0.05 ? rangeEnd : totalDuration;
+      if (next >= stopCap && playbackRate > 0) {
+        currentTimeRef.current = stopCap;
+        setCurrentTime(stopCap);
+        setIsPlaying(false);
+        setPlaybackRate(1);
+        return;
+      }
+
+      const stopFloor =
+        projectInOutRange.inTime !== null && prev >= rangeStart - 0.05 ? rangeStart : 0;
+      if (next <= stopFloor && playbackRate < 0) {
+        currentTimeRef.current = stopFloor;
+        setCurrentTime(stopFloor);
+        setIsPlaying(false);
+        setPlaybackRate(1);
+        return;
+      }
+
+      const rounded = roundPrecision(next, 3);
+      currentTimeRef.current = rounded;
+      setCurrentTime(rounded);
       rafId = window.requestAnimationFrame(tick);
     };
 
     rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+    };
   }, [isPlaying, playbackRate, totalDuration, projectInOutRange]);
 
   // Synchronize Web Audio multi-track engine & live stereo meter with playback state
@@ -462,7 +519,7 @@ export default function App() {
     if (!engine) return;
     if (showOnboarding || !isPlaying || playbackRate <= 0) {
       engine.stopAll();
-      setLiveStereoMeter(null);
+      setLiveStereoMeter((prev) => (prev === null ? prev : null));
       return;
     }
     engine.syncPlayback(
@@ -474,8 +531,24 @@ export default function App() {
       masterMuted,
       linkedProjectsMap
     );
-    const live = engine.getLiveStereoLevels();
-    if (live) setLiveStereoMeter(live);
+    const now = performance.now();
+    if (now - lastMeterUpdateTsRef.current >= 65) {
+      const live = engine.getLiveStereoLevels();
+      if (live) {
+        lastMeterUpdateTsRef.current = now;
+        setLiveStereoMeter((prev) => {
+          if (
+            prev &&
+            Math.abs(prev.leftNorm - live.leftNorm) < 0.005 &&
+            Math.abs(prev.rightNorm - live.rightNorm) < 0.005 &&
+            prev.peakClip === live.peakClip
+          ) {
+            return prev;
+          }
+          return live;
+        });
+      }
+    }
   }, [
     showOnboarding,
     project,
@@ -1900,6 +1973,14 @@ export default function App() {
           setPluginModalOpen(false);
           return;
         }
+        if (agentSchemaModalOpen) {
+          setAgentSchemaModalOpen(false);
+          return;
+        }
+        if (automationDrawerOpen) {
+          setAutomationDrawerOpen(false);
+          return;
+        }
         if (!showOnboarding) setSelectedClipId(null);
         return;
       }
@@ -1971,6 +2052,11 @@ export default function App() {
           handlePasteAtPlayhead();
           return;
         }
+        if (keyLower === 'a' && e.shiftKey) {
+          e.preventDefault();
+          setAutomationDrawerOpen((v) => !v);
+          return;
+        }
         if (keyLower === 'a') {
           e.preventDefault();
           const lockedSet = new Set(project.tracks.filter((tr) => tr.locked).map((tr) => tr.id));
@@ -2028,19 +2114,18 @@ export default function App() {
       // Playback & Frame Stepping
       if (e.code === 'Space') {
         e.preventDefault();
+        const willPlay = !isPlaying;
         setPlaybackRate(1);
-        setIsPlaying((p) => {
-          if (
-            !p &&
-            projectInOutRange.inTime !== null &&
-            projectInOutRange.outTime !== null &&
-            (currentTime < projectInOutRange.inTime - 0.02 ||
-              currentTime >= projectInOutRange.outTime - 0.02)
-          ) {
-            setCurrentTime(projectInOutRange.inTime);
-          }
-          return !p;
-        });
+        if (
+          willPlay &&
+          projectInOutRange.inTime !== null &&
+          projectInOutRange.outTime !== null &&
+          (currentTime < projectInOutRange.inTime - 0.02 ||
+            currentTime >= projectInOutRange.outTime - 0.02)
+        ) {
+          setCurrentTime(projectInOutRange.inTime);
+        }
+        setIsPlaying(willPlay);
       } else if (e.key === ',' || e.key === 'ArrowLeft') {
         e.preventDefault();
         setIsPlaying(false);
@@ -2133,6 +2218,8 @@ export default function App() {
     settingsModalOpen,
     exportModalOpen,
     pluginModalOpen,
+    automationDrawerOpen,
+    agentSchemaModalOpen,
     isPlaying,
     playbackRate,
     currentTime,
@@ -2286,6 +2373,240 @@ export default function App() {
     ]
   );
 
+  // ── Agent-Native Bridge (Deterministic Command Dispatch, Audit, Auto-Fix, Schema, WebMCP, postMessage RPC) ──
+  const [agentSessionLog, setAgentSessionLog] = useState<AgentSessionLogEntry[]>([]);
+  const agentBridgeRef = useRef<RustCutAgentBridge | null>(null);
+  const agentDispatchSourceRef = useRef<
+    (
+      commands: AgentCommand[],
+      source?: AgentSessionLogEntry['source']
+    ) => ReturnType<RustCutAgentBridge['dispatch']>
+  >(() => {
+    throw new Error('Agent bridge not initialized.');
+  });
+
+  const timelineDigest = useMemo(
+    () => buildTimelineDigest(project, linkedProjectsMap),
+    [project, linkedProjectsMap]
+  );
+
+  const projectAuditReport = useMemo(
+    () => validateProjectDocument(project, linkedProjectsMap),
+    [project, linkedProjectsMap]
+  );
+
+  const handleAgentDryRun = useCallback(
+    (commands: AgentCommand[]) => {
+      const res = executeAgentBatch(project, commands, {
+        dryRun: true,
+        linkedProjectsMap,
+      });
+      const { nextProject: _omit, ...publicResult } = res;
+      return publicResult;
+    },
+    [project, linkedProjectsMap]
+  );
+
+  const handleAgentDispatch = useCallback(
+    (commands: AgentCommand[], source: AgentSessionLogEntry['source'] = 'ui') => {
+      const res = executeAgentBatch(project, commands, {
+        dryRun: false,
+        linkedProjectsMap,
+      });
+      if (res.ok && res.appliedCount > 0) {
+        commitProject(() => res.nextProject);
+        const lastAddedClip = res.diff.addedClips[res.diff.addedClips.length - 1];
+        if (lastAddedClip) {
+          const found = res.nextProject.clips.find((c) => c.id === lastAddedClip.id);
+          if (found) {
+            setSelectedClipId(found.id);
+            setCurrentTime(roundPrecision(found.startTime + 0.05, 3));
+          }
+        }
+        showToast(`${t.agentAppliedToast} (${res.appliedCount})`);
+      }
+
+      const parts: string[] = [];
+      if (res.diff.addedClips.length > 0) parts.push(`+${res.diff.addedClips.length} clip`);
+      if (res.diff.updatedClips.length > 0) parts.push(`~${res.diff.updatedClips.length} upd`);
+      if (res.diff.removedClips.length > 0) parts.push(`-${res.diff.removedClips.length} del`);
+      if (res.diff.addedMarkers.length > 0) parts.push(`+${res.diff.addedMarkers.length} mkr`);
+      const summary = res.ok
+        ? parts.length > 0
+          ? parts.join(' · ')
+          : commands.map((c) => c.type).slice(0, 2).join(', ') || 'no-op'
+        : `ERR: ${res.issues[0]?.code ?? 'VALIDATION_FAILED'}`;
+
+      const logEntry: AgentSessionLogEntry = {
+        id: `alog_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+        source,
+        commandCount: commands.length,
+        ok: res.ok,
+        summary,
+      };
+      setAgentSessionLog((prev) => [logEntry, ...prev].slice(0, 25));
+
+      const { nextProject: _omit, ...publicResult } = res;
+      return publicResult;
+    },
+    [project, linkedProjectsMap, commitProject, setSelectedClipId, showToast, t.agentAppliedToast]
+  );
+
+  const handleAgentAutoFixAll = useCallback(() => {
+    const fixBatch = buildAutoFixBatch(projectAuditReport);
+    if (fixBatch.length === 0) {
+      return {
+        ok: true,
+        dryRun: false,
+        appliedCount: 0,
+        issues: [],
+        diff: {
+          addedClips: [],
+          updatedClips: [],
+          removedClips: [],
+          addedMarkers: [],
+          durationBefore: timelineDigest.project.contentDuration,
+          durationAfter: timelineDigest.project.contentDuration,
+        },
+        createdIds: [],
+      };
+    }
+    return handleAgentDispatch(fixBatch, 'autofix');
+  }, [projectAuditReport, timelineDigest.project.contentDuration, handleAgentDispatch]);
+
+  const handleDownloadProjectSchema = useCallback(() => {
+    downloadTextFile(
+      'rustcut-project.schema.json',
+      JSON.stringify(getProjectJsonSchema(), null, 2)
+    );
+    showToast('rustcut-project.schema.json');
+  }, [showToast]);
+
+  const handleAgentCaptureFrame = useCallback(
+    (time: number, options?: { maxWidth?: number }): AgentCapturedFrame | null => {
+      if (typeof document === 'undefined') return null;
+      const maxWidth = clamp(Math.round(options?.maxWidth ?? 640), 160, 1920);
+      const aspect = resolutionSpec.width / Math.max(1, resolutionSpec.height);
+      const width = maxWidth;
+      const height = Math.max(90, Math.round(width / aspect));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+
+      const cleanTime = clamp(roundPrecision(time, 3), 0, Math.max(0.1, totalDuration));
+      renderFrameToCanvas(
+        ctx,
+        width,
+        height,
+        project,
+        cleanTime,
+        mediaCacheRef.current,
+        plugins,
+        true,
+        null,
+        linkedProjectsMap
+      );
+      return {
+        time: cleanTime,
+        width,
+        height,
+        dataUrl: canvas.toDataURL('image/png'),
+      };
+    },
+    [project, linkedProjectsMap, plugins, resolutionSpec, totalDuration]
+  );
+
+  const handleAgentCaptureContactSheet = useCallback(
+    (times: number[], options?: { maxWidth?: number }): AgentCapturedFrame[] => {
+      const frames: AgentCapturedFrame[] = [];
+      for (const ts of times.slice(0, 12)) {
+        const frame = handleAgentCaptureFrame(ts, { maxWidth: options?.maxWidth ?? 480 });
+        if (frame) frames.push(frame);
+      }
+      return frames;
+    },
+    [handleAgentCaptureFrame]
+  );
+
+  useEffect(() => {
+    agentDispatchSourceRef.current = handleAgentDispatch;
+    const bridge: RustCutAgentBridge = {
+      version: '1.1.0',
+      getManifest: () => getAgentToolManifest(),
+      getProjectSchema: () => getProjectJsonSchema(),
+      getDigest: () => buildTimelineDigest(project, linkedProjectsMap),
+      auditProject: () => validateProjectDocument(project, linkedProjectsMap),
+      getProject: () => JSON.parse(JSON.stringify(project)) as ProjectDocument,
+      listLibraryProjects: () => timelineDigest.availableLinkedProjects,
+      dryRun: (commands) => handleAgentDryRun(commands),
+      dispatch: (commands) => handleAgentDispatch(commands, 'window-api'),
+      autoFixAll: () => handleAgentAutoFixAll(),
+      getSessionLog: () => [...agentSessionLog],
+      undo: () => {
+        if (!canUndo) return false;
+        handleUndo();
+        return true;
+      },
+      redo: () => {
+        if (!canRedo) return false;
+        handleRedo();
+        return true;
+      },
+      seek: (time) => {
+        const clean = clamp(roundPrecision(time, 3), 0, Math.max(0.1, totalDuration));
+        setCurrentTime(clean);
+        return clean;
+      },
+      captureFrame: (time, options) => handleAgentCaptureFrame(time, options),
+      captureContactSheet: (times, options) => handleAgentCaptureContactSheet(times, options),
+    };
+    agentBridgeRef.current = bridge;
+    window.__RUSTCUT_AGENT__ = bridge;
+    return () => {
+      delete window.__RUSTCUT_AGENT__;
+    };
+  }, [
+    project,
+    linkedProjectsMap,
+    timelineDigest,
+    agentSessionLog,
+    canUndo,
+    canRedo,
+    totalDuration,
+    handleAgentDryRun,
+    handleAgentDispatch,
+    handleAgentAutoFixAll,
+    handleUndo,
+    handleRedo,
+    handleAgentCaptureFrame,
+    handleAgentCaptureContactSheet,
+  ]);
+
+  useEffect(() => {
+    const detachPostMessage = attachAgentPostMessageBridge(
+      () => {
+        if (!agentBridgeRef.current) {
+          throw new Error('RustCut agent bridge is not ready.');
+        }
+        return agentBridgeRef.current;
+      },
+      (commands) => agentDispatchSourceRef.current(commands, 'postMessage')
+    );
+    const webMcp = registerWebMcpTools(() => {
+      if (!agentBridgeRef.current) {
+        throw new Error('RustCut agent bridge is not ready.');
+      }
+      return agentBridgeRef.current;
+    });
+    return () => {
+      detachPostMessage();
+      webMcp.cleanup();
+    };
+  }, []);
+
   return (
     <>
       {showOnboarding ? (
@@ -2315,7 +2636,14 @@ export default function App() {
             leftCollapsed={leftCollapsed}
             onToggleLeft={() => setLeftCollapsed((v) => !v)}
             rightCollapsed={rightCollapsed}
-            onToggleRight={() => setRightCollapsed((v) => !v)}
+            onToggleRight={() => {
+              if (automationDrawerOpen) {
+                setAutomationDrawerOpen(false);
+                setRightCollapsed(false);
+              } else {
+                setRightCollapsed((v) => !v);
+              }
+            }}
             timelineCollapsed={timelineCollapsed}
             onToggleTimeline={() => setTimelineCollapsed((v) => !v)}
             onGoHome={() => {
@@ -2327,6 +2655,11 @@ export default function App() {
             onSaveTemplate={() => setExportModalOpen(true)}
             onOpenSettings={() => setSettingsModalOpen(true)}
             onOpenShortcuts={() => setShortcutsModalOpen(true)}
+            automationDrawerOpen={automationDrawerOpen}
+            onToggleAutomationDrawer={() => setAutomationDrawerOpen((v) => !v)}
+            onOpenSchemaModal={() => setAgentSchemaModalOpen(true)}
+            auditErrorCount={projectAuditReport.errorCount}
+            auditWarningCount={projectAuditReport.warningCount}
             onOpenExportModal={() => setExportModalOpen(true)}
             t={t}
           />
@@ -2473,38 +2806,64 @@ export default function App() {
               t={t}
             />
 
-            {!rightCollapsed && (
-              <>
-                <div
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label="Resize inspector panel"
-                  onPointerDown={(e) => startSplitterDrag(e, 'right')}
-                  className="w-1 shrink-0 bg-[#D4D4D4] dark:bg-[#242424] hover:bg-[#E59A3C] transition-colors cursor-col-resize"
-                />
-                <PrecisionInspector
-                  widthPx={rightWidth}
-                  selectedClip={selectedClip}
-                  currentTime={currentTime}
-                  media={project.media}
-                  plugins={plugins}
-                  linkedProjects={linkedProjectsMap}
-                  histogram={histogram}
-                  locale={locale}
-                  t={t}
-                  onSeek={(sec) => {
-                    setIsPlaying(false);
-                    setPlaybackRate(1);
-                    setCurrentTime(clamp(sec, 0, totalDuration));
-                  }}
-                  onUpdateClip={handleUpdateClip}
-                  onReplaceClipWithLocalFile={handleReplaceSlotWithLocalFile}
-                  onImportCubeLut={handleImportCubeLut}
-                  onOpenSettings={() => setSettingsModalOpen(true)}
-                  onEditLinkedProject={handleOpenNestedProject}
-                  onSyncLinkedClipDuration={handleSyncLinkedClipDuration}
-                />
-              </>
+            {automationDrawerOpen ? (
+              <AuditAutomationDrawer
+                onClose={() => setAutomationDrawerOpen(false)}
+                onOpenSchemaModal={() => setAgentSchemaModalOpen(true)}
+                locale={locale}
+                t={t}
+                project={project}
+                linkedProjectsMap={linkedProjectsMap}
+                digest={timelineDigest}
+                auditReport={projectAuditReport}
+                canUndo={canUndo}
+                onDryRunCommands={handleAgentDryRun}
+                onDispatchCommands={(cmds) => handleAgentDispatch(cmds, 'ui')}
+                onAutoFixAll={handleAgentAutoFixAll}
+                onRunSingleFix={(cmd) => handleAgentDispatch([cmd], 'autofix')}
+                onUndo={handleUndo}
+                onCaptureContactSheet={(times) =>
+                  handleAgentCaptureContactSheet(times, { maxWidth: 420 })
+                }
+                onSeek={(time) => {
+                  setCurrentTime(clamp(roundPrecision(time, 3), 0, Math.max(0.1, totalDuration)));
+                }}
+                onCopySuccess={() => showToast(t.agentCopiedToast)}
+              />
+            ) : (
+              !rightCollapsed && (
+                <>
+                  <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Resize inspector panel"
+                    onPointerDown={(e) => startSplitterDrag(e, 'right')}
+                    className="w-1 shrink-0 bg-[#D4D4D4] dark:bg-[#242424] hover:bg-[#E59A3C] transition-colors cursor-col-resize"
+                  />
+                  <PrecisionInspector
+                    widthPx={rightWidth}
+                    selectedClip={selectedClip}
+                    currentTime={currentTime}
+                    media={project.media}
+                    plugins={plugins}
+                    linkedProjects={linkedProjectsMap}
+                    histogram={histogram}
+                    locale={locale}
+                    t={t}
+                    onSeek={(sec) => {
+                      setIsPlaying(false);
+                      setPlaybackRate(1);
+                      setCurrentTime(clamp(sec, 0, totalDuration));
+                    }}
+                    onUpdateClip={handleUpdateClip}
+                    onReplaceClipWithLocalFile={handleReplaceSlotWithLocalFile}
+                    onImportCubeLut={handleImportCubeLut}
+                    onOpenSettings={() => setSettingsModalOpen(true)}
+                    onEditLinkedProject={handleOpenNestedProject}
+                    onSyncLinkedClipDuration={handleSyncLinkedClipDuration}
+                  />
+                </>
+              )
             )}
           </main>
 
@@ -2660,6 +3019,9 @@ export default function App() {
         onChangeTheme={setTheme}
         settings={project.settings}
         onUpdateSettings={handleUpdateSettings}
+        onOpenSchemaModal={() => setAgentSchemaModalOpen(true)}
+        onOpenAutomationDrawer={() => setAutomationDrawerOpen(true)}
+        onDownloadSchema={handleDownloadProjectSchema}
         t={t}
       />
 
@@ -2669,6 +3031,16 @@ export default function App() {
         onClose={() => setShortcutsModalOpen(false)}
         locale={locale}
         t={t}
+      />
+
+      {/* Secondary Technical Modal: MCP Manifest, JSON Schema & Agent Session Log */}
+      <AgentSchemaModal
+        open={agentSchemaModalOpen}
+        onClose={() => setAgentSchemaModalOpen(false)}
+        t={t}
+        sessionLog={agentSessionLog}
+        onDownloadSchema={handleDownloadProjectSchema}
+        onCopySuccess={() => showToast(t.agentCopiedToast)}
       />
 
       {/* Global OS File Drag-and-Drop Overlay */}

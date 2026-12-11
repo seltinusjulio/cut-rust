@@ -17,6 +17,7 @@ import type {
   AudioClipConfig,
   BlendMode,
   Clip,
+  ClipSemanticRole,
   ColorGradeConfig,
   CropConfig,
   EasingType,
@@ -54,6 +55,7 @@ import {
   upsertKeyframe,
 } from '../engine/keyframeEngine';
 import { getProjectContentDuration, resolveLinkedProject } from '../engine/nestedProjectEngine';
+import { CLIP_SEMANTIC_ROLES } from '../engine/agentEngine';
 
 export interface RgbHistogramData {
   r: number[];
@@ -1685,6 +1687,59 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
               </select>
             </div>
             )}
+
+            {/* SEMANTIC ROLE & AGENT METADATA */}
+            <div
+              data-testid="inspector-semantic-section"
+              className="space-y-2 pt-2.5 border-t border-[#DCDCDC] dark:border-[#262626]"
+            >
+              <label className="block space-y-1">
+                <span className="text-[10px] font-semibold text-[#666666] dark:text-[#8E8E8E]">
+                  {t.semanticRoleLabel}
+                </span>
+                <select
+                  data-testid="inspector-semantic-role"
+                  aria-label={t.semanticRoleLabel}
+                  value={selectedClip.semanticRole ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value as ClipSemanticRole | '';
+                    onUpdateClip(selectedClip.id, (c) => ({
+                      ...c,
+                      semanticRole: val || undefined,
+                    }));
+                  }}
+                  className="w-full text-[11px] px-2 py-1 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A] text-[#1A1A1A] dark:text-[#E2E2E2]"
+                >
+                  <option value="">{t.semanticRoleNone}</option>
+                  {CLIP_SEMANTIC_ROLES.map((role) => (
+                    <option key={role.value} value={role.value}>
+                      {locale === 'id' ? role.labelId : role.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[10px] font-semibold text-[#666666] dark:text-[#8E8E8E]">
+                  {t.agentNotesLabel}
+                </span>
+                <input
+                  type="text"
+                  data-testid="inspector-agent-notes"
+                  aria-label={t.agentNotesLabel}
+                  value={selectedClip.agentNotes ?? ''}
+                  placeholder={t.agentNotesPlaceholder}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    onUpdateClip(selectedClip.id, (c) => ({
+                      ...c,
+                      agentNotes: nextVal || undefined,
+                    }));
+                  }}
+                  className="w-full text-[11px] px-2 py-1 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A] text-[#1A1A1A] dark:text-[#E2E2E2] placeholder:text-[#888888] outline-none focus:border-[#E59A3C]"
+                />
+              </label>
+            </div>
           </>
         )}
       </div>

@@ -667,7 +667,8 @@ export function addOrUpdateMarker(
   markers: TimelineMarker[],
   time: number,
   label?: string,
-  color: MarkerColor = 'amber'
+  color: MarkerColor = 'amber',
+  semanticTag?: TimelineMarker['semanticTag']
 ): TimelineMarker[] {
   const cleanTime = Math.max(0, roundPrecision(time, 3));
   const existingIdx = markers.findIndex((m) => Math.abs(m.time - cleanTime) <= 0.05);
@@ -678,6 +679,7 @@ export function addOrUpdateMarker(
             ...m,
             label: label ?? m.label,
             color,
+            ...(semanticTag !== undefined ? { semanticTag } : {}),
           }
         : m
     );
@@ -689,6 +691,7 @@ export function addOrUpdateMarker(
     time: cleanTime,
     label: label ?? `M${nextNum}`,
     color,
+    ...(semanticTag ? { semanticTag } : {}),
   };
   return [...markers, newMarker].sort((a, b) => a.time - b.time);
 }

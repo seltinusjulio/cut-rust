@@ -178,6 +178,47 @@ export interface Translations {
   nestedClipsCountLabel: string;
   nestedEmptyLibrary: string;
 
+  // Agent-Native Command API & Semantic Metadata
+  agentApiBtn: string;
+  agentModalTitle: string;
+  agentModalSubtitle: string;
+  agentTabRunner: string;
+  agentTabDigest: string;
+  agentTabSchema: string;
+  agentRecipesLabel: string;
+  agentDryRunBtn: string;
+  agentApplyBtn: string;
+  agentUndoBatchBtn: string;
+  agentCopyJsonBtn: string;
+  agentCopiedToast: string;
+  agentAppliedToast: string;
+  agentCaptureSheetBtn: string;
+  agentDiffTitle: string;
+  agentValidationOk: string;
+  agentValidationError: string;
+  semanticRoleLabel: string;
+  semanticRoleNone: string;
+  agentNotesLabel: string;
+  agentNotesPlaceholder: string;
+  agentTabAudit: string;
+  agentAutoFixAllBtn: string;
+  agentFixOneBtn: string;
+  agentAuditClean: string;
+  agentDownloadSchemaBtn: string;
+  agentSchemaTabManifest: string;
+  agentSchemaTabRcproj: string;
+  agentSessionLogTitle: string;
+  agentSessionLogEmpty: string;
+  agentTransportStatus: string;
+  auditDrawerTitle: string;
+  auditDrawerToggle: string;
+  agentSchemaBtn: string;
+  agentSchemaModalTitle: string;
+  settingsTabIntegrations: string;
+  settingsIntegrationsDesc: string;
+  settingsOpenSchemaBtn: string;
+  settingsOpenDrawerBtn: string;
+
   // Right Inspector
   inspectorTitle: string;
   resolutionLabel: string;
@@ -458,6 +499,47 @@ export const DICTIONARY: Record<Locale, Translations> = {
     nestedClipsCountLabel: 'klip',
     nestedEmptyLibrary: 'Simpan proyek tahap 1 agar bisa ditautkan ke proyek tahap 2.',
 
+    agentApiBtn: 'Agent API',
+    agentModalTitle: 'RustCut Agent Bridge & Command API',
+    agentModalSubtitle: 'Jalankan perintah JSON deterministik (Dry-Run + 1× Undo), inspeksi Timeline Digest, dan salin skema MCP.',
+    agentTabRunner: 'Command Runner',
+    agentTabDigest: 'Timeline Digest & Frame',
+    agentTabSchema: 'Skema MCP & Bridge',
+    agentRecipesLabel: 'Resep Otomatisasi',
+    agentDryRunBtn: 'Uji (Dry-Run)',
+    agentApplyBtn: 'Terapkan (1× Undo)',
+    agentUndoBatchBtn: 'Urungkan',
+    agentCopyJsonBtn: 'Salin JSON',
+    agentCopiedToast: 'JSON disalin ke papan klip',
+    agentAppliedToast: 'Batch perintah agent diterapkan (1× Undo)',
+    agentCaptureSheetBtn: 'Ambil Cuplikan Frame',
+    agentDiffTitle: 'Pratinjau Perubahan (Diff)',
+    agentValidationOk: 'Valid — siap diterapkan secara atomik',
+    agentValidationError: 'Validasi gagal — tidak ada perubahan diterapkan',
+    semanticRoleLabel: 'Peran Semantik (Agent)',
+    semanticRoleNone: 'Otomatis / Umum',
+    agentNotesLabel: 'Catatan Semantik / Agent',
+    agentNotesPlaceholder: 'Contoh: B-Roll saat pembicara bahas studi kasus...',
+    agentTabAudit: 'Audit & Validasi',
+    agentAutoFixAllBtn: 'Perbaiki Semua (1× Undo)',
+    agentFixOneBtn: 'Perbaiki',
+    agentAuditClean: 'Proyek bersih — seluruh struktur, tautan, dan metadata semantik valid.',
+    agentDownloadSchemaBtn: 'Unduh .schema.json',
+    agentSchemaTabManifest: 'Manifest MCP',
+    agentSchemaTabRcproj: 'Skema .rcproj (JSON Schema)',
+    agentSessionLogTitle: 'Riwayat Batch Agent (Sesi Ini)',
+    agentSessionLogEmpty: 'Belum ada batch perintah agent yang dijalankan pada sesi ini.',
+    agentTransportStatus: 'Jembatan Aktif: window.__RUSTCUT_AGENT__ · postMessage RPC · WebMCP',
+    auditDrawerTitle: 'Audit & Otomasi',
+    auditDrawerToggle: 'Panel Audit & Otomasi (Ctrl+Shift+A)',
+    agentSchemaBtn: 'Skema & Bridge',
+    agentSchemaModalTitle: 'Skema MCP, JSON Schema & Jembatan Agent',
+    settingsTabIntegrations: 'Integrasi',
+    settingsIntegrationsDesc:
+      'Hubungkan AI agent eksternal atau skrip otomasi ke RustCut melalui jembatan deterministik, JSON Schema .rcproj, dan postMessage RPC.',
+    settingsOpenSchemaBtn: 'Buka Skema & Bridge',
+    settingsOpenDrawerBtn: 'Buka Panel Audit & Otomasi',
+
     inspectorTitle: 'Inspektor',
     resolutionLabel: 'Resolusi Master',
     frameRateLabel: 'Frame Rate',
@@ -732,6 +814,47 @@ export const DICTIONARY: Record<Locale, Translations> = {
     nestedSourceDurationLabel: 'Source Duration',
     nestedClipsCountLabel: 'clips',
     nestedEmptyLibrary: 'Save a Stage 1 project to link it directly inside Stage 2.',
+
+    agentApiBtn: 'Agent API',
+    agentModalTitle: 'RustCut Agent Bridge & Command API',
+    agentModalSubtitle: 'Execute deterministic JSON edit batches (Dry-Run + 1× Undo), inspect Timeline Digest, and copy MCP tool schemas.',
+    agentTabRunner: 'Command Runner',
+    agentTabDigest: 'Timeline Digest & Frames',
+    agentTabSchema: 'MCP Schema & Bridge',
+    agentRecipesLabel: 'Automation Recipes',
+    agentDryRunBtn: 'Validate (Dry-Run)',
+    agentApplyBtn: 'Apply Batch (1× Undo)',
+    agentUndoBatchBtn: 'Undo',
+    agentCopyJsonBtn: 'Copy JSON',
+    agentCopiedToast: 'JSON copied to clipboard',
+    agentAppliedToast: 'Agent command batch applied (1× Undo)',
+    agentCaptureSheetBtn: 'Capture Frame Sheet',
+    agentDiffTitle: 'Change Preview (Diff)',
+    agentValidationOk: 'Valid — ready for atomic commit',
+    agentValidationError: 'Validation failed — no changes applied',
+    semanticRoleLabel: 'Semantic Role (Agent)',
+    semanticRoleNone: 'Auto / General',
+    agentNotesLabel: 'Semantic / Agent Notes',
+    agentNotesPlaceholder: 'e.g. B-Roll cutaway during studio mic explanation...',
+    agentTabAudit: 'Audit & Validate',
+    agentAutoFixAllBtn: 'Auto-Fix All (1× Undo)',
+    agentFixOneBtn: 'Fix',
+    agentAuditClean: 'Project healthy — all structure, links, and semantic metadata passed.',
+    agentDownloadSchemaBtn: 'Download .schema.json',
+    agentSchemaTabManifest: 'MCP Manifest',
+    agentSchemaTabRcproj: '.rcproj Schema (JSON Schema)',
+    agentSessionLogTitle: 'Agent Batch Log (This Session)',
+    agentSessionLogEmpty: 'No agent command batches dispatched in this session yet.',
+    agentTransportStatus: 'Active Bridges: window.__RUSTCUT_AGENT__ · postMessage RPC · WebMCP',
+    auditDrawerTitle: 'Audit & Automation',
+    auditDrawerToggle: 'Audit & Automation Panel (Ctrl+Shift+A)',
+    agentSchemaBtn: 'Schema & Bridge',
+    agentSchemaModalTitle: 'MCP Schema, JSON Schema & Agent Bridge',
+    settingsTabIntegrations: 'Integrations',
+    settingsIntegrationsDesc:
+      'Connect external AI agents or automation scripts to RustCut via the deterministic bridge, .rcproj JSON Schema, and postMessage RPC.',
+    settingsOpenSchemaBtn: 'Open Schema & Bridge',
+    settingsOpenDrawerBtn: 'Open Audit & Automation Panel',
 
     inspectorTitle: 'Inspector',
     resolutionLabel: 'Master Resolution',
