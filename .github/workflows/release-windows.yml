@@ -1,69 +1,118 @@
-name: Release Windows (Installer & Portable)
+name: Release Desktop Installer (Windows x64)
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
   workflow_dispatch:
+    inputs:
+      version_override:
+        description: 'Optional semantic version override (e.g. 1.2.0). Leave empty for automatic 1.0.<run_number>.'
+        required: false
+        type: string
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
-  build-windows:
+  release-windows-installer:
+    name: Build & Release Windows Desktop Installer
     runs-on: windows-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute release version & sync Tauri manifests
+        id: version
+        shell: pwsh
+        run: |
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          $confPath = (Resolve-Path "src-tauri/tauri.conf.json").Path
+          $cargoPath = (Resolve-Path "src-tauri/Cargo.toml").Path
+          $conf = Get-Content $confPath -Raw | ConvertFrom-Json
+
+          $override = "${{ inputs.version_override }}".Trim()
+          if ($override -match '^\d+\.\d+\.\d+$') {
+            $releaseVersion = $override
+          } else {
+            $parts = $conf.version -split '\.'
+            $major = if ($parts.Length -ge 1) { $parts[0] } else { "1" }
+            $minor = if ($parts.Length -ge 2) { $parts[1] } else { "0" }
+            $releaseVersion = "$major.$minor.${{ github.run_number }}"
+          }
+
+          $conf.version = $releaseVersion
+          $confJson = $conf | ConvertTo-Json -Depth 12
+          [System.IO.File]::WriteAllText($confPath, $confJson + "`n", $utf8NoBom)
+
+          $cargoRaw = Get-Content $cargoPath -Raw
+          $cargoUpdated = [regex]::Replace($cargoRaw, '(?m)^version\s*=\s*"[^"]+"', "version = `"$releaseVersion`"", 1)
+          [System.IO.File]::WriteAllText($cargoPath, $cargoUpdated, $utf8NoBom)
+
+          $shortSha = ("${{ github.sha }}").Substring(0, 7)
+          $commitSubject = (git log -1 --pretty=%s).Trim()
+
+          "version=$releaseVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=v$releaseVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "short_sha=$shortSha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "commit_subject=$commitSubject" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Prepared RustCut desktop release version: v$releaseVersion ($shortSha)"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: 'npm'
 
-      - name: Setup Rust stable (MSVC x64)
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Verify TypeScript types, engine unit tests & frontend build
+        run: |
+          npm run lint
+          npx tsx --test src/engine/engine.test.ts
+          npm run build
+
+      - name: Setup Rust stable (Windows MSVC x64)
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: Rust Cargo Cache
+      - name: Cache Rust build artifacts
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
 
-      - name: Install frontend dependencies & build production bundle
-        run: |
-          npm ci
-          npm run build
-
-      - name: Build Windows Installer (NSIS .exe & WiX .msi) via Tauri v2
+      - name: Build Windows Desktop Installers (.exe NSIS & .msi WiX) & Publish GitHub Release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: .
-          tagName: v__VERSION__
-          releaseName: 'RustCut v__VERSION__'
-          releaseBody: 'Automated Windows release containing NSIS Installer (.exe), MSI Installer (.msi), and Portable ZIP.'
+          tauriScript: npx --yes @tauri-apps/cli@^2
+          tagName: ${{ steps.version.outputs.tag }}
+          releaseName: 'RustCut ${{ steps.version.outputs.tag }}'
+          releaseBody: |
+            Rilis installer desktop Windows x64 otomatis dari branch `main`.
+
+            - **Versi:** `${{ steps.version.outputs.version }}`
+            - **Commit:** `${{ steps.version.outputs.short_sha }}` — ${{ steps.version.outputs.commit_subject }}
+            - **Installer:** Pilih `*_x64-setup.exe` (NSIS, direkomendasikan) atau `*_x64_en-US.msi` (WiX MSI) pada bagian **Assets** di bawah.
           releaseDraft: false
           prerelease: false
+          args: --bundles nsis,msi
 
-      - name: Package Windows Portable Edition (.zip)
-        shell: pwsh
-        run: |
-          $portableDir = "release-portable/RustCut-Portable"
-          New-Item -ItemType Directory -Force -Path "$portableDir/RustCutData/plugins" | Out-Null
-          New-Item -ItemType Directory -Force -Path "$portableDir/RustCutData/templates" | Out-Null
-          Copy-Item "src-tauri/target/release/rustcut.exe" "$portableDir/RustCut.exe"
-          New-Item -ItemType File -Force -Path "$portableDir/portable.flag" | Out-Null
-          Compress-Archive -Path "$portableDir/*" -DestinationPath "RustCut-Windows-x64-Portable.zip" -Force
-
-      - name: Upload Portable ZIP & Installers as Release Artifacts
+      - name: Archive Desktop Installers as Workflow Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: rustcut-windows-x64-release
+          name: rustcut-windows-x64-installers-${{ steps.version.outputs.tag }}
+          retention-days: 14
           path: |
-            RustCut-Windows-x64-Portable.zip
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi

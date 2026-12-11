@@ -330,7 +330,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       {t.windowsPortableLabel}
                     </div>
                     <div className="text-[11px] font-mono-tabular text-[#666666] dark:text-[#888888] mt-0.5">
-                      .github/workflows/release-windows.yml → RustCut-Windows-x64-Portable.zip
+                      .github/workflows/release-windows.yml → main push/merge → GitHub Releases
                     </div>
                   </div>
                 </div>
