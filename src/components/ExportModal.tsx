@@ -8,6 +8,7 @@ import {
   Film,
   HardDrive,
   LayoutTemplate,
+  Subtitles,
   X,
 } from 'lucide-react';
 import type { ProjectDocument } from '../types/editor';
@@ -20,6 +21,8 @@ interface ExportModalProps {
   project: ProjectDocument;
   onDownloadProjectFile: () => void;
   onDownloadTemplateFile: (templateName: string) => void;
+  onExportSrt: () => void;
+  onExportVtt: () => void;
   onExportFramePng: () => void;
   onRenderWebmVideo: (onProgress: (pct: number) => void) => Promise<void>;
   t: Translations;
@@ -31,6 +34,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   project,
   onDownloadProjectFile,
   onDownloadTemplateFile,
+  onExportSrt,
+  onExportVtt,
   onExportFramePng,
   onRenderWebmVideo,
   t,
@@ -168,6 +173,37 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>{t.downloadTemplateBtn}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Subtitle Track Export (.srt / .vtt) */}
+              <div className="p-4 rounded border border-[#D4D4D4] dark:border-[#2A2A2A] bg-white dark:bg-[#141414] space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#161616] dark:text-[#EAEAEA]">
+                  <Subtitles className="w-4 h-4 text-[#2E7D5E] dark:text-[#66B293]" />
+                  <span>{t.subtitleExportCardTitle}</span>
+                </div>
+                <p className="text-xs text-[#606060] dark:text-[#8E8E8E] leading-relaxed">
+                  {t.subtitleExportCardDesc}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="modal-export-srt"
+                    onClick={onExportSrt}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-[#CCCCCC] dark:border-[#323232] bg-[#F4F4F4] dark:bg-[#222222] text-[#1A1A1A] dark:text-[#EAEAEA] hover:border-[#E59A3C] transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{t.exportSrtBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="modal-export-vtt"
+                    onClick={onExportVtt}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold border border-[#CCCCCC] dark:border-[#323232] bg-[#F4F4F4] dark:bg-[#222222] text-[#1A1A1A] dark:text-[#EAEAEA] hover:border-[#E59A3C] transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{t.exportVttBtn}</span>
                   </button>
                 </div>
               </div>

@@ -33,18 +33,18 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
       ? [
           { keys: 'Scroll di Timeline', desc: 'Geser timeline ke kiri / kanan' },
           { keys: 'Ctrl + Scroll (Timeline)', desc: 'Zoom timeline terpusat di kursor' },
+          { keys: 'Ctrl / Shift + Klik Klip', desc: 'Pilih banyak klip (Multi-Select) & geser bersamaan' },
+          { keys: 'Seret Area Kosong Timeline', desc: 'Seleksi kotak (Marquee) banyak klip sekaligus' },
           { keys: 'Scroll di Monitor', desc: 'Scrubbing presisi per frame (Shift = 5f)' },
-          { keys: 'Ctrl + Scroll (Monitor)', desc: 'Ubah skala klip terpilih langsung' },
-          { keys: 'Drag & Drop Berkas', desc: 'Seret .rcproj, .rctpl, .cube, .rcplug, video/foto' },
-          { keys: 'Drag Transisi ke Klip', desc: 'Sisi kiri = Transisi Masuk, kanan = Keluar' },
+          { keys: 'Klik Kanan Marker', desc: 'Hapus penanda (Marker) pada penggaris waktu' },
         ]
       : [
           { keys: 'Scroll on Timeline', desc: 'Pan timeline horizontally' },
           { keys: 'Ctrl + Scroll (Timeline)', desc: 'Cursor-anchored timeline zoom' },
+          { keys: 'Ctrl / Shift + Click Clip', desc: 'Multi-select clips and group drag together' },
+          { keys: 'Drag Empty Timeline Area', desc: 'Marquee box select multiple clips at once' },
           { keys: 'Scroll on Monitor', desc: 'Frame-accurate scrub (Shift = 5f)' },
-          { keys: 'Ctrl + Scroll (Monitor)', desc: 'Scale selected clip directly' },
-          { keys: 'OS File Drop', desc: 'Drop .rcproj, .rctpl, .cube, .rcplug, video/image' },
-          { keys: 'Drag Transition to Clip', desc: 'Left half = In transition, right half = Out' },
+          { keys: 'Right-Click Marker', desc: 'Remove marker pin from time ruler' },
         ];
 
   return (
@@ -56,7 +56,7 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl max-h-[82vh] rounded border border-[#CCCCCC] dark:border-[#2E2E2E] bg-[#F7F7F7] dark:bg-[#191919] shadow-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-4xl max-h-[84vh] rounded border border-[#CCCCCC] dark:border-[#2E2E2E] bg-[#F7F7F7] dark:bg-[#191919] shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="h-10 shrink-0 px-4 flex items-center justify-between border-b border-[#DCDCDC] dark:border-[#282828] bg-[#EFEFEF] dark:bg-[#151515]">

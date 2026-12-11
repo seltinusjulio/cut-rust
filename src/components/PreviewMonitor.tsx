@@ -8,6 +8,8 @@ import {
   SkipBack,
   SkipForward,
   SplitSquareHorizontal,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type {
   Clip,
@@ -26,9 +28,13 @@ import {
   type RgbHistogramBins,
 } from '../engine/canvasRenderer';
 import { clamp, formatTimecode, roundPrecision } from '../engine/timecode';
+import { formatDb, type StereoMeterReading } from '../engine/audioEngine';
+import { evaluateTransformAtLocalTime } from '../engine/keyframeEngine';
+import { collectReferencedMediaAssets } from '../engine/nestedProjectEngine';
 
 interface PreviewMonitorProps {
   project: ProjectDocument;
+  linkedProjects: ReadonlyMap<string, ProjectDocument>;
   plugins: RcPlugin[];
   selectedClip: Clip | null;
   currentTime: number;
@@ -46,6 +52,9 @@ interface PreviewMonitorProps {
   onDropMediaOnMonitor: (mediaId: string) => void;
   onDropLutOnMonitor: (lutId: string) => void;
   onHistogramChange: (data: RgbHistogramBins) => void;
+  stereoMeter: StereoMeterReading;
+  masterMuted: boolean;
+  onToggleMasterMute: () => void;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   mediaCacheRef: React.RefObject<MediaElementCache>;
   t: Translations;
@@ -53,6 +62,7 @@ interface PreviewMonitorProps {
 
 export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
   project,
+  linkedProjects,
   plugins,
   selectedClip,
   currentTime,
@@ -70,6 +80,9 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
   onDropMediaOnMonitor,
   onDropLutOnMonitor,
   onHistogramChange,
+  stereoMeter,
+  masterMuted,
+  onToggleMasterMute,
   canvasRef,
   mediaCacheRef,
   t,
@@ -96,11 +109,19 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
 
   // Whether the selected video/text clip is currently visible at playhead and directly draggable
   const canDirectManipulate = useMemo(() => {
-    if (!selectedClip || selectedClip.type === 'color') return false;
+    if (!selectedClip || selectedClip.type === 'color' || selectedClip.type === 'audio') {
+      return false;
+    }
     return (
       currentTime >= selectedClip.startTime &&
       currentTime <= selectedClip.startTime + selectedClip.duration
     );
+  }, [selectedClip, currentTime]);
+
+  const liveTransform = useMemo(() => {
+    if (!selectedClip) return null;
+    const localTime = clamp(currentTime - selectedClip.startTime, 0, selectedClip.duration);
+    return evaluateTransformAtLocalTime(selectedClip.transform, selectedClip.keyframes, localTime);
   }, [selectedClip, currentTime]);
 
   const shouldComputeHistogram = selectedClip?.type === 'color';
@@ -126,7 +147,8 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
         cache,
         plugins,
         isPlaying,
-        lutSplitEnabled ? lutSplitRatio : null
+        lutSplitEnabled ? lutSplitRatio : null,
+        linkedProjects
       );
 
       if (shouldComputeHistogram) {
@@ -138,7 +160,8 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
       }
     };
 
-    for (const asset of project.media) {
+    const allMediaAssets = collectReferencedMediaAssets(project, linkedProjects);
+    for (const asset of allMediaAssets) {
       if (asset.kind === 'image' && !cache.images.has(asset.id)) {
         const img = new Image();
         img.crossOrigin = 'anonymous';
@@ -162,6 +185,7 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
     };
   }, [
     project,
+    linkedProjects,
     plugins,
     currentTime,
     isPlaying,
@@ -181,10 +205,16 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      if ((e.ctrlKey || e.metaKey) && selectedClip && selectedClip.type !== 'color') {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        selectedClip &&
+        liveTransform &&
+        selectedClip.type !== 'color' &&
+        selectedClip.type !== 'audio'
+      ) {
         const deltaScale = e.deltaY < 0 ? 4 : -4;
         const nextScale = roundPrecision(
-          clamp(selectedClip.transform.scale + deltaScale, 10, 300),
+          clamp(liveTransform.scale + deltaScale, 10, 300),
           1
         );
         onUpdateClipTransform(selectedClip.id, { scale: nextScale });
@@ -195,11 +225,11 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [selectedClip, onUpdateClipTransform, onStepFrame]);
+  }, [selectedClip, liveTransform, onUpdateClipTransform, onStepFrame]);
 
   // Direct canvas drag for selected video/text transform X/Y with magnetic center snap
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!canDirectManipulate || !selectedClip) return;
+    if (!canDirectManipulate || !selectedClip || !liveTransform) return;
     if ((e.target as HTMLElement).dataset.role === 'lut-split-handle') return;
     if ((e.target as HTMLElement).dataset.role === 'scale-handle') return;
 
@@ -210,8 +240,8 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
     setIsDraggingTransform(true);
     const startClientX = e.clientX;
     const startClientY = e.clientY;
-    const origX = selectedClip.transform.x;
-    const origY = selectedClip.transform.y;
+    const origX = liveTransform.x;
+    const origY = liveTransform.y;
     const pxToModel = 1080 / box.height;
 
     const onMove = (ev: PointerEvent) => {
@@ -240,11 +270,11 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
 
   // Corner scale handle drag
   const handleScaleHandleDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!canDirectManipulate || !selectedClip) return;
+    if (!canDirectManipulate || !selectedClip || !liveTransform) return;
     e.stopPropagation();
     e.preventDefault();
     const startX = e.clientX;
-    const startScale = selectedClip.transform.scale;
+    const startScale = liveTransform.scale;
 
     const onMove = (ev: PointerEvent) => {
       const deltaPct = (ev.clientX - startX) * 0.45;
@@ -433,11 +463,11 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
           )}
 
           {/* Subtle Corner Scale Handle for Selected Video/Text Clip */}
-          {canDirectManipulate && selectedClip && (
+          {canDirectManipulate && selectedClip && liveTransform && (
             <div
               data-role="scale-handle"
               onPointerDown={handleScaleHandleDown}
-              title={`${t.scale}: ${selectedClip.transform.scale}%`}
+              title={`${t.scale}: ${liveTransform.scale}%`}
               className="absolute bottom-2 right-2 w-3.5 h-3.5 rounded-xs border border-[#E59A3C] bg-black/75 cursor-nwse-resize opacity-75 hover:opacity-100 transition-opacity"
             />
           )}
@@ -528,18 +558,81 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
           </button>
         </div>
 
-        {/* Right Quick Scrubber */}
-        <div className="hidden sm:flex items-center w-36">
-          <input
-            type="range"
-            aria-label="Preview scrub slider"
-            min={0}
-            max={totalDuration}
-            step={1 / project.settings.fps}
-            value={Math.min(currentTime, totalDuration)}
-            onChange={(e) => onSeek(Number.parseFloat(e.target.value))}
-            className="w-full nle-slider bg-[#CCCCCC] dark:bg-[#2C2C2C]"
-          />
+        {/* Right Stereo L/R dB Audio Level Meter + Master Mute + Scrubber */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div
+            data-testid="stereo-meter"
+            aria-label={t.stereoMeterLabel}
+            className="flex items-center gap-1.5 px-2 py-1 rounded-xs bg-[#E2E2E2] dark:bg-[#111111] border border-[#CCCCCC] dark:border-[#262626]"
+          >
+            <button
+              type="button"
+              data-testid="master-mute-btn"
+              onClick={onToggleMasterMute}
+              aria-pressed={masterMuted}
+              aria-label={masterMuted ? t.masterUnmute : t.masterMute}
+              title={masterMuted ? t.masterUnmute : t.masterMute}
+              className={`p-0.5 rounded-xs transition-colors cursor-pointer ${
+                masterMuted
+                  ? 'text-red-500'
+                  : 'text-[#444444] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F0F0F0]'
+              }`}
+            >
+              {masterMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            </button>
+
+            <div className="flex flex-col gap-0.5 w-16">
+              {[
+                { ch: 'L', norm: stereoMeter.leftNorm },
+                { ch: 'R', norm: stereoMeter.rightNorm },
+              ].map((bar) => (
+                <div key={bar.ch} className="flex items-center gap-1">
+                  <span className="text-[8px] font-mono-tabular text-[#777777] w-2 leading-none">
+                    {bar.ch}
+                  </span>
+                  <div className="flex-1 h-1.5 rounded-[1px] bg-[#CCCCCC] dark:bg-[#222222] overflow-hidden relative">
+                    <div
+                      style={{ width: `${Math.round(clamp(bar.norm, 0, 1) * 100)}%` }}
+                      className="h-full transition-[width] duration-75"
+                      data-level={Math.round(clamp(bar.norm, 0, 1) * 100)}
+                    >
+                      <div
+                        className="h-full w-16"
+                        style={{
+                          background:
+                            'linear-gradient(90deg, #2F8F83 0%, #4BB8AA 58%, #E59A3C 82%, #DC2626 96%)',
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <span
+              data-testid="stereo-meter-db"
+              className={`text-[9px] font-mono-tabular w-11 text-right leading-none ${
+                stereoMeter.peakClip
+                  ? 'text-red-500 font-bold'
+                  : 'text-[#555555] dark:text-[#8E8E8E]'
+              }`}
+            >
+              {formatDb(Math.max(stereoMeter.leftDb, stereoMeter.rightDb))}
+            </span>
+          </div>
+
+          <div className="hidden lg:flex items-center w-24">
+            <input
+              type="range"
+              aria-label="Preview scrub slider"
+              min={0}
+              max={totalDuration}
+              step={1 / project.settings.fps}
+              value={Math.min(currentTime, totalDuration)}
+              onChange={(e) => onSeek(Number.parseFloat(e.target.value))}
+              className="w-full nle-slider bg-[#CCCCCC] dark:bg-[#2C2C2C]"
+            />
+          </div>
         </div>
       </div>
     </section>

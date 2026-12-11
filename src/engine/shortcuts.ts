@@ -13,20 +13,26 @@ export const KEYBOARD_SHORTCUTS: ShortcutItem[] = [
   { id: 'play-pause', keys: ['Space', 'K'], category: 'playback', labelId: 'Putar / Jeda', labelEn: 'Play / Pause' },
   { id: 'shuttle-rev', keys: ['J'], category: 'playback', labelId: 'Putar Mundur (-1x / -2x)', labelEn: 'Shuttle Reverse (-1x / -2x)' },
   { id: 'shuttle-fwd', keys: ['L'], category: 'playback', labelId: 'Putar Maju (1x / 2x)', labelEn: 'Shuttle Forward (1x / 2x)' },
-  { id: 'step-frame', keys: ['← / →', ', / .'], category: 'playback', labelId: 'Geser 1 Frame (Shift = 10f)', labelEn: 'Step 1 Frame (Shift = 10f)' },
+  { id: 'step-frame', keys: ['← / →', ', / .'], category: 'playback', labelId: 'Geser 1 Frame (Shift=10f)', labelEn: 'Step 1 Frame (Shift = 10f)' },
   { id: 'jump-edges', keys: ['Home / End'], category: 'playback', labelId: 'Ke Awal / Akhir Timeline', labelEn: 'Jump to Start / End' },
-  { id: 'toggle-lut-split', keys: ['Shift + D'], category: 'playback', labelId: 'Bandingkan LUT Sebelum/Sesudah', labelEn: 'Toggle Before/After LUT Split' },
+  { id: 'toggle-lut-split', keys: ['Shift + D'], category: 'playback', labelId: 'Bandingkan LUT', labelEn: 'Toggle LUT Split View' },
   { id: 'toggle-guides', keys: ['G'], category: 'playback', labelId: 'Tampilkan Garis Aman', labelEn: 'Toggle Safe Guides' },
 
   // Timeline Editing
   { id: 'split', keys: ['S', 'C'], category: 'timeline', labelId: 'Potong Klip di Playhead', labelEn: 'Split Clip at Playhead' },
+  { id: 'copy-paste', keys: ['Ctrl + C / V'], category: 'timeline', labelId: 'Salin / Tempel Klip', labelEn: 'Copy / Paste Clips' },
+  { id: 'select-all', keys: ['Ctrl + A'], category: 'timeline', labelId: 'Pilih Semua Klip', labelEn: 'Select All Clips' },
   { id: 'duplicate', keys: ['Ctrl + D'], category: 'timeline', labelId: 'Duplikat Klip Terpilih', labelEn: 'Duplicate Selected Clip' },
-  { id: 'delete', keys: ['Del / Backspace'], category: 'timeline', labelId: 'Hapus Klip Terpilih', labelEn: 'Delete Selected Clip' },
-  { id: 'nudge-clip', keys: ['Alt + ← / →'], category: 'timeline', labelId: 'Geser Posisi Klip 1 Frame', labelEn: 'Nudge Clip by 1 Frame' },
-  { id: 'cycle-clip', keys: ['↑ / ↓'], category: 'timeline', labelId: 'Pilih Klip Sebelum / Berikut', labelEn: 'Select Previous / Next Clip' },
+  { id: 'delete', keys: ['Del / Backspace'], category: 'timeline', labelId: 'Hapus Klip Terpilih', labelEn: 'Delete Selected Clips' },
+  { id: 'ripple-delete', keys: ['Shift + Del'], category: 'timeline', labelId: 'Ripple Delete', labelEn: 'Ripple Delete (Close Gaps)' },
+  { id: 'marker-add', keys: ['M'], category: 'timeline', labelId: 'Tambah Marker', labelEn: 'Add Timeline Marker' },
+  { id: 'marker-nav', keys: ['Alt / Shift + M'], category: 'timeline', labelId: 'Marker Sebelum / Berikut', labelEn: 'Jump Prev / Next Marker' },
+  { id: 'mark-in-out', keys: ['I / O / Alt+X'], category: 'timeline', labelId: 'Rentang In / Out / Hapus', labelEn: 'Mark In / Out / Clear' },
+  { id: 'nudge-clip', keys: ['Alt + ← / →'], category: 'timeline', labelId: 'Geser Klip 1 Frame', labelEn: 'Nudge Clip by 1 Frame' },
+  { id: 'cycle-clip', keys: ['↑ / ↓'], category: 'timeline', labelId: 'Pilih Klip Sebelum / Berikut', labelEn: 'Select Prev / Next Clip' },
   { id: 'snap', keys: ['N'], category: 'timeline', labelId: 'Aktifkan / Matikan Snap', labelEn: 'Toggle Magnetic Snap' },
-  { id: 'zoom-timeline', keys: ['+ / - / 0'], category: 'timeline', labelId: 'Perbesar / Perkecil / Reset Zoom', labelEn: 'Zoom In / Out / Reset Zoom' },
-  { id: 'reset-transform', keys: ['M'], category: 'timeline', labelId: 'Reset Transformasi Klip', labelEn: 'Reset Clip Transform' },
+  { id: 'zoom-timeline', keys: ['+ / - / 0'], category: 'timeline', labelId: 'Zoom Timeline (+ / - / 0)', labelEn: 'Zoom In / Out / Reset' },
+  { id: 'reset-transform', keys: ['Shift + R'], category: 'timeline', labelId: 'Reset Transformasi Klip', labelEn: 'Reset Clip Transform' },
 
   // Workspace & Files
   { id: 'undo-redo', keys: ['Ctrl + Z / Y'], category: 'workspace', labelId: 'Urungkan / Ulangi', labelEn: 'Undo / Redo' },
@@ -38,7 +44,15 @@ export const KEYBOARD_SHORTCUTS: ShortcutItem[] = [
   { id: 'help', keys: ['? / F1'], category: 'workspace', labelId: 'Daftar Pintasan Keyboard', labelEn: 'Keyboard Shortcuts Reference' },
 ];
 
-export type DroppedFileKind = 'project' | 'template' | 'lut' | 'plugin' | 'media' | 'unknown';
+export type DroppedFileKind =
+  | 'project'
+  | 'template'
+  | 'lut'
+  | 'plugin'
+  | 'subtitle'
+  | 'media'
+  | 'audio'
+  | 'unknown';
 
 export function classifyDroppedFile(filename: string, mimeType = ''): DroppedFileKind {
   const lower = filename.toLowerCase();
@@ -46,6 +60,13 @@ export function classifyDroppedFile(filename: string, mimeType = ''): DroppedFil
   if (lower.endsWith('.rctpl') || lower.endsWith('.kctpl')) return 'template';
   if (lower.endsWith('.cube')) return 'lut';
   if (lower.endsWith('.rcplug') || lower.endsWith('.kcplug')) return 'plugin';
+  if (lower.endsWith('.srt') || lower.endsWith('.vtt')) return 'subtitle';
+  if (
+    mimeType.startsWith('audio/') ||
+    /\.(mp3|wav|ogg|m4a|aac|flac|opus)$/i.test(lower)
+  ) {
+    return 'audio';
+  }
   if (
     mimeType.startsWith('video/') ||
     mimeType.startsWith('image/') ||

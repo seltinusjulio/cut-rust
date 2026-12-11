@@ -19,7 +19,7 @@ export interface ResolutionSpec {
 
 export type PreviewQuality = 'quarter' | 'half' | 'full';
 
-export type TrackType = 'video' | 'color' | 'text';
+export type TrackType = 'video' | 'color' | 'text' | 'audio';
 
 export interface Track {
   id: string;
@@ -29,6 +29,9 @@ export interface Track {
   type: TrackType;
   visible: boolean;
   locked: boolean;
+  muted?: boolean;
+  solo?: boolean;
+  gain?: number; // 0..2 linear track gain (default 1)
 }
 
 export interface TransformConfig {
@@ -137,10 +140,25 @@ export interface KenBurnsConfig {
   panY: number; // px delta
 }
 
+export type AudioSynthPreset =
+  | 'piano-reflection'
+  | 'ambient-pad'
+  | 'narration-warm'
+  | 'cinematic-drone';
+
+export interface AudioClipConfig {
+  volume: number; // 0..200 percent (100 = 0 dB)
+  muted: boolean;
+  pan: number; // -100 (L) .. 0 (C) .. +100 (R)
+  fadeIn: number; // seconds
+  fadeOut: number; // seconds
+  ducking?: number; // 0..100 % auto-duck reduction when voice track A1 is active
+}
+
 export interface MediaAsset {
   id: string;
   name: string;
-  kind: 'image' | 'video';
+  kind: 'image' | 'video' | 'audio';
   url: string;
   width: number;
   height: number;
@@ -148,6 +166,36 @@ export interface MediaAsset {
   fps: number;
   codec: string;
   isUserUploaded?: boolean;
+  waveformPeaks?: number[]; // normalized 0..1 peak envelope bins
+  audioSynthPreset?: AudioSynthPreset;
+}
+
+export type BlendMode =
+  | 'normal'
+  | 'multiply'
+  | 'screen'
+  | 'overlay'
+  | 'darken'
+  | 'lighten'
+  | 'soft-light'
+  | 'difference';
+
+export interface CropConfig {
+  top: number; // 0..45 percent
+  right: number; // 0..45 percent
+  bottom: number; // 0..45 percent
+  left: number; // 0..45 percent
+}
+
+export interface TransformKeyframe {
+  id: string;
+  time: number; // local seconds relative to clip.startTime (0..clip.duration)
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+  opacity: number;
+  easing: EasingType;
 }
 
 export interface Clip {
@@ -164,6 +212,9 @@ export interface Clip {
   trimIn: number; // seconds
   speed: number; // 0.25 .. 4.0
   transform: TransformConfig;
+  crop?: CropConfig;
+  blendMode?: BlendMode;
+  keyframes?: TransformKeyframe[];
   transitionIn: TransitionType;
   transitionInDuration: number; // seconds
   transitionOut: TransitionType;
@@ -172,7 +223,29 @@ export interface Clip {
   kenBurns?: KenBurnsConfig;
   colorGrade?: ColorGradeConfig;
   text?: TextConfig;
+  audio?: AudioClipConfig;
   activePluginIds: string[];
+  // Nested / Linked Project (Live Link) fields for lossless multi-stage workflows
+  linkedProjectId?: string;
+  linkedProjectName?: string;
+  linkedSourceDuration?: number;
+  linkedProjectSnapshot?: ProjectDocument;
+  linkedAudioGain?: number; // 0..200 percent (default 100)
+  linkedAudioMuted?: boolean;
+}
+
+export type MarkerColor = 'amber' | 'teal' | 'rose' | 'sky';
+
+export interface TimelineMarker {
+  id: string;
+  time: number; // seconds
+  label: string;
+  color: MarkerColor;
+}
+
+export interface InOutRange {
+  inTime: number | null;
+  outTime: number | null;
 }
 
 export interface ProjectSettings {
@@ -194,6 +267,8 @@ export interface ProjectDocument {
   tracks: Track[];
   clips: Clip[];
   media: MediaAsset[];
+  markers?: TimelineMarker[];
+  inOutRange?: InOutRange;
 }
 
 export interface TemplateSlotDefinition {

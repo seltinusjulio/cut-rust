@@ -136,6 +136,47 @@ export interface Translations {
   collapseTimeline: string;
   toggleTrackVisibility: string;
   toggleTrackLock: string;
+  toggleTrackMute: string;
+  toggleTrackSolo: string;
+  audioBadge: string;
+  masterMute: string;
+  masterUnmute: string;
+  stereoMeterLabel: string;
+  rippleDelete: string;
+  copyClips: string;
+  pasteClips: string;
+  addTrack: string;
+  addVideoTrack: string;
+  addTextTrack: string;
+  addAudioTrack: string;
+  removeTrack: string;
+  addMarker: string;
+  removeMarkerHint: string;
+  markIn: string;
+  markOut: string;
+  clearInOut: string;
+  multiSelectCount: string;
+  inOutRangeBadge: string;
+
+  // Nested / Linked Projects (Live Link)
+  nestedSectionTitle: string;
+  nestedSaveCurrentBtn: string;
+  nestedImportRcprojBtn: string;
+  nestedEditSourceBtn: string;
+  nestedSyncDurationBtn: string;
+  nestedReturnParentBtn: string;
+  nestedEditingBanner: string;
+  nestedAudioSection: string;
+  nestedCycleBlocked: string;
+  nestedSyncedToast: string;
+  nestedSavedToast: string;
+  nestedAddedToast: string;
+  nestedBadge: string;
+  nestedLiveLinkLabel: string;
+  nestedOpenBtn: string;
+  nestedSourceDurationLabel: string;
+  nestedClipsCountLabel: string;
+  nestedEmptyLibrary: string;
 
   // Right Inspector
   inspectorTitle: string;
@@ -184,6 +225,35 @@ export interface Translations {
   resetColor: string;
   kenBurnsToggle: string;
   replaceVideoSource: string;
+  audioSection: string;
+  audioSource: string;
+  importLocalAudio: string;
+  audioVolume: string;
+  audioMuteClip: string;
+  audioPan: string;
+  audioFadeIn: string;
+  audioFadeOut: string;
+  audioDucking: string;
+  audioDuckingHint: string;
+  resetAudio: string;
+  audioPanCenter: string;
+  blendModeLabel: string;
+  cropSection: string;
+  cropTop: string;
+  cropBottom: string;
+  cropLeft: string;
+  cropRight: string;
+  resetCrop: string;
+  keyframeToggle: string;
+  keyframePrev: string;
+  keyframeNext: string;
+  keyframeClear: string;
+  keyframeActiveHint: string;
+  importSubtitleBtn: string;
+  exportSrtBtn: string;
+  exportVttBtn: string;
+  subtitleExportCardTitle: string;
+  subtitleExportCardDesc: string;
 
   // Export & Save Modal
   exportModalTitle: string;
@@ -265,7 +335,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     openSettingsBtn: 'Buka Pengaturan Proyek',
     shortcutsModalTitle: 'Pintasan Keyboard & Navigasi',
     dropOverlayTitle: 'Lepaskan berkas untuk mengimpor',
-    dropOverlayHint: 'Mendukung Video, Foto, Proyek (.rcproj), Template (.rctpl), LUT (.cube), dan Plug-in (.rcplug)',
+    dropOverlayHint: 'Mendukung Video, Audio (.mp3/.wav), Foto, Subtitle (.srt/.vtt), Proyek (.rcproj), Template (.rctpl), LUT (.cube), dan Plug-in (.rcplug)',
 
     tabTemplates: 'Template',
     tabMedia: 'Media',
@@ -347,6 +417,46 @@ export const DICTIONARY: Record<Locale, Translations> = {
     collapseTimeline: 'Ciutkan Timeline',
     toggleTrackVisibility: 'Visibilitas Layer',
     toggleTrackLock: 'Kunci Layer',
+    toggleTrackMute: 'Bisukan Track (Mute)',
+    toggleTrackSolo: 'Solo Track',
+    audioBadge: 'AUDIO',
+    masterMute: 'Bisukan Master Audio',
+    masterUnmute: 'Aktifkan Master Audio',
+    stereoMeterLabel: 'Level Audio Stereo (dB)',
+    rippleDelete: 'Ripple',
+    copyClips: 'Salin',
+    pasteClips: 'Tempel',
+    addTrack: '+ Track',
+    addVideoTrack: '+ Track Video',
+    addTextTrack: '+ Track Teks',
+    addAudioTrack: '+ Track Audio',
+    removeTrack: 'Hapus Track',
+    addMarker: 'Marker',
+    removeMarkerHint: 'Klik: lompat • Klik kanan: hapus',
+    markIn: 'Tandai In (I)',
+    markOut: 'Tandai Out (O)',
+    clearInOut: 'Hapus Rentang In/Out (Alt+X)',
+    multiSelectCount: 'klip dipilih',
+    inOutRangeBadge: 'Rentang I/O',
+
+    nestedSectionTitle: 'Proyek Tertaut (Live Link)',
+    nestedSaveCurrentBtn: 'Simpan ke Pustaka',
+    nestedImportRcprojBtn: 'Tautkan .rcproj',
+    nestedEditSourceBtn: 'Sunting Proyek Sumber',
+    nestedSyncDurationBtn: 'Sinkronkan Durasi',
+    nestedReturnParentBtn: 'Kembali & Sinkronkan',
+    nestedEditingBanner: 'Menyunting Proyek Sumber (Live Link)',
+    nestedAudioSection: 'Audio Proyek Tertaut',
+    nestedCycleBlocked: 'Tidak bisa menautkan proyek ini karena akan membentuk referensi melingkar.',
+    nestedSyncedToast: 'Perubahan disinkronkan otomatis ke proyek induk',
+    nestedSavedToast: 'Proyek disimpan ke Pustaka Proyek Tertaut',
+    nestedAddedToast: 'Proyek tertaut ditambahkan ke timeline',
+    nestedBadge: 'LINK',
+    nestedLiveLinkLabel: 'Tautan Langsung · Tanpa Ekspor Ulang',
+    nestedOpenBtn: 'Buka',
+    nestedSourceDurationLabel: 'Durasi Sumber',
+    nestedClipsCountLabel: 'klip',
+    nestedEmptyLibrary: 'Simpan proyek tahap 1 agar bisa ditautkan ke proyek tahap 2.',
 
     inspectorTitle: 'Inspektor',
     resolutionLabel: 'Resolusi Master',
@@ -394,6 +504,35 @@ export const DICTIONARY: Record<Locale, Translations> = {
     resetColor: 'Reset',
     kenBurnsToggle: 'Gerak Kamera (Ken Burns)',
     replaceVideoSource: 'Sumber Media Slot',
+    audioSection: 'Audio & Mixing',
+    audioSource: 'Sumber Audio',
+    importLocalAudio: 'Unggah Audio (.mp3/.wav)',
+    audioVolume: 'Volume / Gain',
+    audioMuteClip: 'Bisukan Klip',
+    audioPan: 'Stereo Pan',
+    audioFadeIn: 'Fade In',
+    audioFadeOut: 'Fade Out',
+    audioDucking: 'Auto-Ducking (A1)',
+    audioDuckingHint: 'Otomatis meredam musik latar ketika klip suara di A1 aktif.',
+    resetAudio: 'Reset Audio',
+    audioPanCenter: 'Tengah',
+    blendModeLabel: 'Mode Campuran',
+    cropSection: 'Crop / Potong Bingkai',
+    cropTop: 'Atas',
+    cropBottom: 'Bawah',
+    cropLeft: 'Kiri',
+    cropRight: 'Kanan',
+    resetCrop: 'Reset',
+    keyframeToggle: 'Tambah / Hapus Keyframe',
+    keyframePrev: 'Keyframe Sebelumnya',
+    keyframeNext: 'Keyframe Berikutnya',
+    keyframeClear: 'Hapus Semua Keyframe',
+    keyframeActiveHint: 'Auto-keyframe aktif',
+    importSubtitleBtn: 'Impor .srt/.vtt',
+    exportSrtBtn: 'Ekspor .srt',
+    exportVttBtn: 'Ekspor .vtt',
+    subtitleExportCardTitle: 'Ekspor Subtitle (.srt / .vtt)',
+    subtitleExportCardDesc: 'Mengekspor seluruh klip teks di timeline menjadi berkas takarir SubRip (.srt) atau WebVTT (.vtt).',
 
     exportModalTitle: 'Ekspor & Simpan',
     exportTabVideo: 'Render Video',
@@ -471,7 +610,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     openSettingsBtn: 'Open Project Settings',
     shortcutsModalTitle: 'Keyboard Shortcuts & Navigation',
     dropOverlayTitle: 'Drop files to import',
-    dropOverlayHint: 'Supports Video, Image, Project (.rcproj), Template (.rctpl), 3D LUT (.cube), and Plugin (.rcplug)',
+    dropOverlayHint: 'Supports Video, Audio (.mp3/.wav), Image, Subtitles (.srt/.vtt), Project (.rcproj), Template (.rctpl), 3D LUT (.cube), and Plugin (.rcplug)',
 
     tabTemplates: 'Templates',
     tabMedia: 'Media',
@@ -553,6 +692,46 @@ export const DICTIONARY: Record<Locale, Translations> = {
     collapseTimeline: 'Collapse Timeline',
     toggleTrackVisibility: 'Layer Visibility',
     toggleTrackLock: 'Lock Layer',
+    toggleTrackMute: 'Mute Track',
+    toggleTrackSolo: 'Solo Track',
+    audioBadge: 'AUDIO',
+    masterMute: 'Mute Master Audio',
+    masterUnmute: 'Unmute Master Audio',
+    stereoMeterLabel: 'Stereo Audio Level (dB)',
+    rippleDelete: 'Ripple',
+    copyClips: 'Copy',
+    pasteClips: 'Paste',
+    addTrack: '+ Track',
+    addVideoTrack: '+ Video Track',
+    addTextTrack: '+ Text Track',
+    addAudioTrack: '+ Audio Track',
+    removeTrack: 'Remove Track',
+    addMarker: 'Marker',
+    removeMarkerHint: 'Click: jump • Right-click: remove',
+    markIn: 'Mark In (I)',
+    markOut: 'Mark Out (O)',
+    clearInOut: 'Clear In/Out Range (Alt+X)',
+    multiSelectCount: 'clips selected',
+    inOutRangeBadge: 'I/O Range',
+
+    nestedSectionTitle: 'Linked Projects (Live Link)',
+    nestedSaveCurrentBtn: 'Save to Library',
+    nestedImportRcprojBtn: 'Link .rcproj',
+    nestedEditSourceBtn: 'Edit Source Project',
+    nestedSyncDurationBtn: 'Sync Duration',
+    nestedReturnParentBtn: 'Return & Sync',
+    nestedEditingBanner: 'Editing Source Project (Live Link)',
+    nestedAudioSection: 'Linked Project Audio',
+    nestedCycleBlocked: 'Cannot link this project because it would create a circular reference.',
+    nestedSyncedToast: 'Changes automatically synced to parent project',
+    nestedSavedToast: 'Project saved to Linked Project Library',
+    nestedAddedToast: 'Linked project added to timeline',
+    nestedBadge: 'LINK',
+    nestedLiveLinkLabel: 'Live Link · Lossless Composite',
+    nestedOpenBtn: 'Open',
+    nestedSourceDurationLabel: 'Source Duration',
+    nestedClipsCountLabel: 'clips',
+    nestedEmptyLibrary: 'Save a Stage 1 project to link it directly inside Stage 2.',
 
     inspectorTitle: 'Inspector',
     resolutionLabel: 'Master Resolution',
@@ -600,6 +779,35 @@ export const DICTIONARY: Record<Locale, Translations> = {
     resetColor: 'Reset',
     kenBurnsToggle: 'Camera Motion (Ken Burns)',
     replaceVideoSource: 'Slot Video Source',
+    audioSection: 'Audio & Mixing',
+    audioSource: 'Audio Source',
+    importLocalAudio: 'Upload Audio (.mp3/.wav)',
+    audioVolume: 'Volume / Gain',
+    audioMuteClip: 'Mute Clip',
+    audioPan: 'Stereo Pan',
+    audioFadeIn: 'Fade In',
+    audioFadeOut: 'Fade Out',
+    audioDucking: 'Auto-Ducking (A1)',
+    audioDuckingHint: 'Automatically lowers music gain whenever an A1 voice clip is active.',
+    resetAudio: 'Reset Audio',
+    audioPanCenter: 'Center',
+    blendModeLabel: 'Blend Mode',
+    cropSection: 'Edge Crop',
+    cropTop: 'Top',
+    cropBottom: 'Bottom',
+    cropLeft: 'Left',
+    cropRight: 'Right',
+    resetCrop: 'Reset',
+    keyframeToggle: 'Add / Remove Keyframe',
+    keyframePrev: 'Previous Keyframe',
+    keyframeNext: 'Next Keyframe',
+    keyframeClear: 'Clear All Keyframes',
+    keyframeActiveHint: 'Auto-keyframe active',
+    importSubtitleBtn: 'Import .srt/.vtt',
+    exportSrtBtn: 'Export .srt',
+    exportVttBtn: 'Export .vtt',
+    subtitleExportCardTitle: 'Export Subtitles (.srt / .vtt)',
+    subtitleExportCardDesc: 'Exports all timeline text clips into standard SubRip (.srt) or WebVTT (.vtt) caption files.',
 
     exportModalTitle: 'Export & Save',
     exportTabVideo: 'Render Video',

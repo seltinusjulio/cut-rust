@@ -9,12 +9,27 @@ import type {
 } from '../types/editor';
 import { RESOLUTION_PRESETS } from '../data/presets';
 import { applyColorGradeToPixel } from './lutParser';
-import { computeClipTransitionState, evaluateActiveClipsAtTime } from './timelineEngine';
+import {
+  computeClipTransitionState,
+  evaluateActiveClipsAtTime,
+} from './timelineEngine';
+import {
+  getProjectContentDuration,
+  MAX_NEST_DEPTH,
+  resolveLinkedProject,
+} from './nestedProjectEngine';
+import {
+  blendModeToCanvasOp,
+  evaluateTransformAtLocalTime,
+  hasActiveCrop,
+  normalizeCrop,
+} from './keyframeEngine';
 import { clamp } from './timecode';
 
 export interface MediaElementCache {
   images: Map<string, HTMLImageElement>;
   videos: Map<string, HTMLVideoElement>;
+  offscreenCanvases?: HTMLCanvasElement[];
 }
 
 export function getPreviewCanvasDimensions(
@@ -92,10 +107,15 @@ export function renderFrameToCanvas(
   cache: MediaElementCache,
   plugins: RcPlugin[],
   isPlaying: boolean,
-  lutSplitRatio: number | null = null
+  lutSplitRatio: number | null = null,
+  linkedProjects?: ReadonlyMap<string, ProjectDocument>,
+  nestVisited?: ReadonlySet<string>,
+  nestDepth = 0
 ): void {
   const resolution =
     RESOLUTION_PRESETS.find((r) => r.id === project.settings.resolutionId) ?? RESOLUTION_PRESETS[0];
+
+  const activeVisited = nestVisited ?? new Set<string>([project.id]);
 
   // Clear frame to true studio reference black
   ctx.save();
@@ -123,8 +143,12 @@ export function renderFrameToCanvas(
       time,
       cache,
       scaleFactor,
+      plugins,
       enabledPlugins,
-      isPlaying
+      isPlaying,
+      linkedProjects,
+      activeVisited,
+      nestDepth
     );
   }
 
@@ -190,19 +214,28 @@ function renderVideoClip(
   time: number,
   cache: MediaElementCache,
   scaleFactor: number,
+  allPlugins: RcPlugin[],
   enabledPlugins: Map<string, RcPlugin>,
-  isPlaying: boolean
+  isPlaying: boolean,
+  linkedProjects?: ReadonlyMap<string, ProjectDocument>,
+  nestVisited?: ReadonlySet<string>,
+  nestDepth = 0
 ): void {
   const { inProgress, outProgress, localTime, normalizedTime } = computeClipTransitionState(
     clip,
     time
   );
+  const effectiveTransform = evaluateTransformAtLocalTime(
+    clip.transform,
+    clip.keyframes,
+    localTime
+  );
 
   // Transition transforms & alpha
-  let alpha = clamp(clip.transform.opacity / 100, 0, 1);
-  let offsetX = clip.transform.x * scaleFactor;
-  let offsetY = clip.transform.y * scaleFactor;
-  let scale = clip.transform.scale / 100;
+  let alpha = clamp(effectiveTransform.opacity / 100, 0, 1);
+  let offsetX = effectiveTransform.x * scaleFactor;
+  let offsetY = effectiveTransform.y * scaleFactor;
+  let scale = effectiveTransform.scale / 100;
   let wipeRatio = 1;
   let flashOverlay: { color: string; alpha: number } | null = null;
   let glitchAmount = 0;
@@ -339,6 +372,7 @@ function renderVideoClip(
   }
 
   ctx.save();
+  ctx.globalCompositeOperation = blendModeToCanvasOp(clip.blendMode);
   if (wipeRatio < 0.999) {
     ctx.beginPath();
     ctx.rect(0, 0, width * clamp(wipeRatio, 0, 1), height);
@@ -347,15 +381,81 @@ function renderVideoClip(
 
   ctx.globalAlpha = clamp(alpha, 0, 1);
   ctx.translate(width / 2 + offsetX, height / 2 + offsetY);
-  ctx.rotate((clip.transform.rotation * Math.PI) / 180);
+  ctx.rotate((effectiveTransform.rotation * Math.PI) / 180);
   ctx.scale(
-    scale * (clip.transform.flipH ? -1 : 1),
-    scale * (clip.transform.flipV ? -1 : 1)
+    scale * (effectiveTransform.flipH ? -1 : 1),
+    scale * (effectiveTransform.flipV ? -1 : 1)
   );
 
-  // Draw real video or high-res image frame (cover aspect ratio)
+  // Edge Crop in local clip space (keeps rotation/scale/flip/Ken Burns aligned)
+  if (hasActiveCrop(clip.crop)) {
+    const crop = normalizeCrop(clip.crop);
+    const leftPx = -width / 2 + (width * crop.left) / 100;
+    const topPx = -height / 2 + (height * crop.top) / 100;
+    const cropW = Math.max(1, width * (1 - (crop.left + crop.right) / 100));
+    const cropH = Math.max(1, height * (1 - (crop.top + crop.bottom) / 100));
+    ctx.beginPath();
+    ctx.rect(leftPx, topPx, cropW, cropH);
+    ctx.clip();
+  }
+
+  // Draw Nested / Linked Project (Live Link) OR standard video/image frame
   let drewMedia = false;
-  if (media) {
+  if (clip.linkedProjectId) {
+    const subProject = resolveLinkedProject(clip, linkedProjects);
+    const isBlockedByCycle = Boolean(subProject && nestVisited?.has(subProject.id));
+    if (
+      subProject &&
+      !isBlockedByCycle &&
+      nestDepth < MAX_NEST_DEPTH &&
+      typeof document !== 'undefined'
+    ) {
+      if (!cache.offscreenCanvases) {
+        cache.offscreenCanvases = [];
+      }
+      let offCanvas = cache.offscreenCanvases[nestDepth];
+      if (!offCanvas) {
+        offCanvas = document.createElement('canvas');
+        cache.offscreenCanvases[nestDepth] = offCanvas;
+      }
+      if (offCanvas.width !== width || offCanvas.height !== height) {
+        offCanvas.width = width;
+        offCanvas.height = height;
+      }
+      const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+      if (offCtx) {
+        const subDuration = Math.max(0.2, getProjectContentDuration(subProject.clips));
+        const subTime = clamp(clip.trimIn + localTime * clip.speed, 0, subDuration);
+        const nextVisited = new Set(nestVisited ?? []);
+        nextVisited.add(subProject.id);
+
+        // Suppress safe guides inside nested sub-compositions so guides only draw on host
+        const subProjectClean: ProjectDocument = subProject.settings.showSafeGuides
+          ? {
+              ...subProject,
+              settings: { ...subProject.settings, showSafeGuides: false },
+            }
+          : subProject;
+
+        renderFrameToCanvas(
+          offCtx,
+          width,
+          height,
+          subProjectClean,
+          subTime,
+          cache,
+          allPlugins,
+          isPlaying,
+          null,
+          linkedProjects,
+          nextVisited,
+          nestDepth + 1
+        );
+        ctx.drawImage(offCanvas, -width / 2, -height / 2, width, height);
+        drewMedia = true;
+      }
+    }
+  } else if (media) {
     if (media.kind === 'video') {
       const videoEl = cache.videos.get(media.id);
       if (videoEl && videoEl.readyState >= 2) {
@@ -709,6 +809,11 @@ function renderTextClip(
   scaleFactor: number
 ): void {
   const { inProgress, outProgress, localTime } = computeClipTransitionState(clip, time);
+  const effectiveTransform = evaluateTransformAtLocalTime(
+    clip.transform,
+    clip.keyframes,
+    localTime
+  );
   const animInDur = Math.max(0.25, clip.transitionInDuration || 0.35);
   const animOutDur = Math.max(0.2, clip.transitionOutDuration || 0.3);
 
@@ -721,10 +826,10 @@ function renderTextClip(
   const visIn = Math.min(inProgress, rawIn);
   const visOut = Math.max(outProgress, rawOut);
 
-  let alpha = clamp((clip.transform.opacity / 100) * visIn * (1 - visOut), 0, 1);
+  let alpha = clamp((effectiveTransform.opacity / 100) * visIn * (1 - visOut), 0, 1);
   let animOffsetX = 0;
   let animOffsetY = 0;
-  let animScale = clip.transform.scale / 100;
+  let animScale = effectiveTransform.scale / 100;
   let displayContent = text.content;
 
   if (text.animationIn === 'slide-up' && visIn < 1) {
@@ -743,13 +848,14 @@ function renderTextClip(
   }
 
   ctx.save();
+  ctx.globalCompositeOperation = blendModeToCanvasOp(clip.blendMode);
   ctx.globalAlpha = alpha;
 
-  const cx = width / 2 + clip.transform.x * scaleFactor + animOffsetX;
-  const cy = height / 2 + clip.transform.y * scaleFactor + animOffsetY;
+  const cx = width / 2 + effectiveTransform.x * scaleFactor + animOffsetX;
+  const cy = height / 2 + effectiveTransform.y * scaleFactor + animOffsetY;
 
   ctx.translate(cx, cy);
-  ctx.rotate((clip.transform.rotation * Math.PI) / 180);
+  ctx.rotate((effectiveTransform.rotation * Math.PI) / 180);
   ctx.scale(animScale, animScale);
 
   const fontSize = Math.max(12, Math.round(text.fontSize * scaleFactor));
