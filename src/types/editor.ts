@@ -320,6 +320,8 @@ export interface TemplateDocument {
   tracks: Track[];
   clips: Clip[]; // video clips preserve timing/transitions/animations, with mediaId optional
   slots: TemplateSlotDefinition[];
+  markers?: TimelineMarker[];
+  inOutRange?: InOutRange;
 }
 
 export type PluginCategory = 'transition' | 'text-preset' | 'effect' | 'lut-filter';

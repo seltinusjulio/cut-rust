@@ -6,6 +6,7 @@ export interface Translations {
   onboardingNewProject: string;
   onboardingOpenProject: string;
   onboardingImportTemplate: string;
+  onboardingDemoProjects: string;
   onboardingRecent: string;
   onboardingNoRecent: string;
   onboardingChooseTemplate: string;
@@ -339,6 +340,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     onboardingNewProject: 'Proyek Baru',
     onboardingOpenProject: 'Buka Proyek (.rcproj)',
     onboardingImportTemplate: 'Impor Template (.rctpl)',
+    onboardingDemoProjects: 'Proyek Demo',
     onboardingRecent: 'Terakhir Dibuka',
     onboardingNoRecent: 'Belum ada proyek tersimpan.',
     onboardingChooseTemplate: 'Mulai dari Template',
@@ -655,6 +657,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     onboardingNewProject: 'New Project',
     onboardingOpenProject: 'Open Project (.rcproj)',
     onboardingImportTemplate: 'Import Template (.rctpl)',
+    onboardingDemoProjects: 'Demo Projects',
     onboardingRecent: 'Recent Projects',
     onboardingNoRecent: 'No saved projects yet.',
     onboardingChooseTemplate: 'Start from a Template',

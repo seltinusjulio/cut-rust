@@ -78,6 +78,12 @@ import {
   wouldCreateProjectCycle,
 } from './nestedProjectEngine';
 import {
+  DEMO_AUDIT_WORKSHOP_ID,
+  DEMO_STAGE2_LIVELINK_ID,
+  SEED_STAGE1_PROJECT_ID,
+  createDemoAuditWorkshopProject,
+  createDemoStage2LiveLinkProject,
+  createSeedDemoProjects,
   createSeedStage1Project,
   upsertProjectInLibrary,
 } from './projectLibraryStore';
@@ -1750,6 +1756,93 @@ test('batch_insert_broll_at_markers and buildBRollAtMarkersRecipe insert B-Roll 
   assert.ok(bRolls.every((c) => c.trackId === v2Track.id));
   assert.ok(bRolls.every((c) => c.transitionIn === 'cross-dissolve'));
   assert.ok(bRolls[0].startTime < bRolls[1].startTime);
+});
+
+test('all 5 upgraded built-in templates hydrate markers, dual audio stems, and pass audit with zero issues', async () => {
+  const { BUILTIN_TEMPLATES, INITIAL_MEDIA_ASSETS } = await import('../data/presets');
+  assert.equal(BUILTIN_TEMPLATES.length, 5);
+
+  const mediaIds = new Set(INITIAL_MEDIA_ASSETS.map((m) => m.id));
+  assert.ok(mediaIds.has('media-podcast-studio'));
+  assert.ok(mediaIds.has('media-watch-macro'));
+  assert.ok(mediaIds.has('media-skyline-aerial'));
+  assert.ok(mediaIds.has('media-vertical-falls'));
+
+  for (const tpl of BUILTIN_TEMPLATES) {
+    assert.ok(tpl.markers && tpl.markers.length >= 3, `${tpl.id} should define curated markers`);
+    const hydrated = instantiateTemplateToProject(tpl, INITIAL_MEDIA_ASSETS, tpl.nameId);
+    assert.equal(hydrated.markers?.length, tpl.markers.length, `${tpl.id} should hydrate markers`);
+
+    const audioClips = hydrated.clips.filter((c) => c.type === 'audio');
+    assert.ok(audioClips.some((c) => c.trackId === 'track-a1'), `${tpl.id} should have A1 voice stem`);
+    assert.ok(
+      audioClips.some((c) => c.trackId === 'track-a2' && (c.audio?.ducking ?? 0) > 0),
+      `${tpl.id} should have A2 music stem with auto-ducking enabled`
+    );
+
+    const hasKeyframes = hydrated.clips.some((c) => (c.keyframes?.length ?? 0) >= 2);
+    assert.ok(hasKeyframes, `${tpl.id} should include animated transform keyframes`);
+
+    const report = validateProjectDocument(hydrated);
+    assert.equal(report.errorCount, 0, `${tpl.id} should have 0 audit errors`);
+    assert.equal(report.warningCount, 0, `${tpl.id} should have 0 audit warnings`);
+    assert.equal(report.infoCount, 0, `${tpl.id} should have 0 audit info items`);
+  }
+});
+
+test('seeded showcase demo projects validate Stage 2 Live Link cleanly and resolve Audit Workshop via 1x Auto-Fix', () => {
+  const demos = createSeedDemoProjects();
+  assert.equal(demos.length, 3);
+  assert.deepEqual(
+    demos.map((d) => d.id),
+    [DEMO_STAGE2_LIVELINK_ID, SEED_STAGE1_PROJECT_ID, DEMO_AUDIT_WORKSHOP_ID]
+  );
+
+  const stage1 = createSeedStage1Project();
+  const stage2 = createDemoStage2LiveLinkProject();
+  const libMap = new Map<string, ProjectDocument>([
+    [stage1.id, stage1],
+    [stage2.id, stage2],
+  ]);
+
+  // Stage 1 and Stage 2 Live Link must both be 100% audit-clean
+  const s1Report = validateProjectDocument(stage1, libMap);
+  assert.equal(s1Report.errorCount, 0);
+  assert.equal(s1Report.warningCount, 0);
+  assert.equal(s1Report.infoCount, 0);
+  assert.ok((stage1.markers?.length ?? 0) >= 2);
+
+  const s2Report = validateProjectDocument(stage2, libMap);
+  assert.equal(s2Report.errorCount, 0);
+  assert.equal(s2Report.warningCount, 0);
+  assert.equal(s2Report.infoCount, 0);
+  const nestedClip = stage2.clips.find((c) => Boolean(c.linkedProjectId));
+  assert.ok(nestedClip);
+  assert.equal(nestedClip.linkedProjectId, SEED_STAGE1_PROJECT_ID);
+  assert.ok(resolveLinkedProject(nestedClip, libMap));
+  assert.ok(stage2.clips.some((c) => c.trackId === 'track-v2' && (c.keyframes?.length ?? 0) >= 4));
+
+  // Audit Workshop intentionally starts with fixable warnings + info (0 fatal errors)
+  const workshop = createDemoAuditWorkshopProject();
+  const before = validateProjectDocument(workshop, libMap);
+  assert.equal(before.errorCount, 0);
+  assert.ok(before.warningCount >= 3);
+  assert.ok(before.infoCount >= 5);
+  const codes = new Set(before.issues.map((i) => i.code));
+  assert.ok(codes.has('V1_TIMELINE_GAP'));
+  assert.ok(codes.has('AUDIO_CLIPPING_RISK'));
+  assert.ok(codes.has('MUSIC_DUCKING_MISSING'));
+  assert.ok(codes.has('MISSING_SEMANTIC_ROLE'));
+
+  // 1-click Auto-Fix resolves every single issue cleanly
+  const fixBatch = buildAutoFixBatch(before);
+  assert.ok(fixBatch.length > 0);
+  const execRes = executeAgentBatch(workshop, fixBatch, { dryRun: false, linkedProjectsMap: libMap });
+  assert.equal(execRes.ok, true);
+  const after = validateProjectDocument(execRes.nextProject, libMap);
+  assert.equal(after.errorCount, 0);
+  assert.equal(after.warningCount, 0);
+  assert.equal(after.infoCount, 0);
 });
 
 

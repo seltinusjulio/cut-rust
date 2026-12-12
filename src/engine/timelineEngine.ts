@@ -197,14 +197,14 @@ export function convertProjectToTemplate(
       });
 
       return {
-        ...clip,
+        ...cloneClipDeep(clip),
         slotId,
         slotLabelId: labelId,
         slotLabelEn: labelEn,
         mediaId: undefined,
       };
     }
-    return { ...clip };
+    return cloneClipDeep(clip);
   });
 
   return {
@@ -220,6 +220,9 @@ export function convertProjectToTemplate(
     tracks: project.tracks.map((t) => ({ ...t })),
     clips: templateClips,
     slots,
+    ...(project.markers && project.markers.length > 0
+      ? { markers: project.markers.map((m) => ({ ...m })) }
+      : {}),
   };
 }
 
@@ -231,19 +234,20 @@ export function instantiateTemplateToProject(
   const fallbackMedia = availableMedia[0]?.id;
 
   const hydratedClips: Clip[] = template.clips.map((clip, idx) => {
-    if (clip.type === 'video') {
-      const matchingSlot = template.slots.find((s) => s.clipId === clip.id);
+    const cloned = cloneClipDeep(clip);
+    if (cloned.type === 'video') {
+      const matchingSlot = template.slots.find((s) => s.clipId === cloned.id);
       const resolvedMediaId =
-        clip.mediaId ??
+        cloned.mediaId ??
         matchingSlot?.defaultMediaId ??
         availableMedia[idx % Math.max(1, availableMedia.length)]?.id ??
         fallbackMedia;
       return {
-        ...clip,
+        ...cloned,
         mediaId: resolvedMediaId,
       };
     }
-    return { ...clip };
+    return cloned;
   });
 
   return {
@@ -257,6 +261,10 @@ export function instantiateTemplateToProject(
     tracks: template.tracks.map((t) => ({ ...t })),
     clips: hydratedClips,
     media: availableMedia.map((m) => ({ ...m })),
+    markers: template.markers ? template.markers.map((m) => ({ ...m })) : [],
+    inOutRange: template.inOutRange
+      ? { ...template.inOutRange }
+      : { inTime: null, outTime: null },
   };
 }
 

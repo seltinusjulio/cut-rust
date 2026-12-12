@@ -3,6 +3,7 @@ import {
   Clock,
   FilePlus2,
   FolderOpen,
+  Layers,
   LayoutTemplate,
   Settings,
   Upload,
@@ -19,13 +20,21 @@ export interface RecentProjectEntry {
   templateOriginId?: string;
 }
 
+export interface DemoProjectEntry {
+  id: string;
+  name: string;
+  meta: string;
+}
+
 interface OnboardingScreenProps {
   templates: TemplateDocument[];
+  demoProjects: DemoProjectEntry[];
   recentProjects: RecentProjectEntry[];
   locale: Locale;
   t: Translations;
   onStartFromTemplate: (template: TemplateDocument) => void;
   onStartBlankProject: () => void;
+  onOpenDemoProject: (projectId: string) => void;
   onOpenRecentProject: (entry: RecentProjectEntry) => void;
   onImportProjectFile: (file: File) => void;
   onImportTemplateFile: (file: File) => void;
@@ -34,11 +43,13 @@ interface OnboardingScreenProps {
 
 export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   templates,
+  demoProjects,
   recentProjects,
   locale,
   t,
   onStartFromTemplate,
   onStartBlankProject,
+  onOpenDemoProject,
   onOpenRecentProject,
   onImportProjectFile,
   onImportTemplateFile,
@@ -146,6 +157,35 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                 <span>{t.onboardingImportTemplate}</span>
               </button>
             </div>
+
+            {/* Showcase Demo Projects */}
+            {demoProjects.length > 0 && (
+              <div className="space-y-2 pt-4 border-t border-[#D8D8D8] dark:border-[#252525]">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#666666] dark:text-[#8A8A8A]">
+                  <Layers className="w-3.5 h-3.5 text-[#B96F12] dark:text-[#E59A3C]" />
+                  <span>{t.onboardingDemoProjects}</span>
+                </div>
+
+                <div className="space-y-1">
+                  {demoProjects.map((demo) => (
+                    <button
+                      key={demo.id}
+                      type="button"
+                      data-testid={`demo-project-${demo.id}`}
+                      onClick={() => onOpenDemoProject(demo.id)}
+                      className="w-full text-left px-2.5 py-2 rounded hover:bg-[#DFDFDF] dark:hover:bg-[#222222] transition-colors cursor-pointer group"
+                    >
+                      <div className="text-xs font-medium text-[#1A1A1A] dark:text-[#E5E5E5] group-hover:text-[#B96F12] dark:group-hover:text-[#E59A3C] transition-colors truncate">
+                        {demo.name}
+                      </div>
+                      <div className="text-[10px] font-mono-tabular text-[#6E6E6E] dark:text-[#848484] mt-0.5 truncate">
+                        {demo.meta}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Recent Projects List */}
             <div className="space-y-2 pt-4 border-t border-[#D8D8D8] dark:border-[#252525]">

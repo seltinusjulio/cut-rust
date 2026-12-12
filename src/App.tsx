@@ -86,6 +86,9 @@ import {
   wouldCreateProjectCycle,
 } from './engine/nestedProjectEngine';
 import {
+  DEMO_AUDIT_WORKSHOP_ID,
+  DEMO_STAGE2_LIVELINK_ID,
+  SEED_STAGE1_PROJECT_ID,
   loadSavedProjects,
   saveProjectsToStorage,
   upsertProjectInLibrary,
@@ -111,7 +114,11 @@ import {
   attachAgentPostMessageBridge,
   registerWebMcpTools,
 } from './engine/agentTransport';
-import { OnboardingScreen, type RecentProjectEntry } from './components/OnboardingScreen';
+import {
+  OnboardingScreen,
+  type DemoProjectEntry,
+  type RecentProjectEntry,
+} from './components/OnboardingScreen';
 import { SettingsModal } from './components/SettingsModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { TopBar } from './components/TopBar';
@@ -867,9 +874,14 @@ export default function App() {
     (tpl: TemplateDocument) => {
       setIsPlaying(false);
       setPlaybackRate(1);
+      const userUploads = project.media.filter((m) => m.isUserUploaded);
+      const mergedMedia = [
+        ...INITIAL_MEDIA_ASSETS.map((m) => ({ ...m })),
+        ...userUploads.filter((u) => !INITIAL_MEDIA_ASSETS.some((b) => b.id === u.id)),
+      ];
       const nextProject = instantiateTemplateToProject(
         tpl,
-        project.media.length > 0 ? project.media : INITIAL_MEDIA_ASSETS,
+        mergedMedia,
         locale === 'id' ? tpl.nameId : tpl.nameEn
       );
       setHistory(createHistory(nextProject));
@@ -895,6 +907,18 @@ export default function App() {
 
   const handleOpenRecentProject = useCallback(
     (entry: RecentProjectEntry) => {
+      const savedMatch = savedProjects.find((p) => p.id === entry.id);
+      if (savedMatch) {
+        setIsPlaying(false);
+        setPlaybackRate(1);
+        setParentProjectStack([]);
+        const synced = syncProjectLinkedClips(savedMatch, linkedProjectsMap);
+        setHistory(createHistory(synced));
+        setSelectedClipIds(synced.clips[0] ? [synced.clips[0].id] : []);
+        setCurrentTime(synced.id === DEMO_STAGE2_LIVELINK_ID ? 2.8 : 0.8);
+        setShowOnboarding(false);
+        return;
+      }
       const originTpl = templates.find((item) => item.id === entry.templateOriginId);
       if (originTpl) {
         const nextProject = instantiateTemplateToProject(
@@ -908,7 +932,7 @@ export default function App() {
       }
       setShowOnboarding(false);
     },
-    [templates]
+    [savedProjects, linkedProjectsMap, templates]
   );
 
   // Import local video / image / audio files into media bin (decoding real audio waveform peaks asynchronously)
@@ -1675,10 +1699,12 @@ export default function App() {
       const synced = syncProjectLinkedClips(target, linkedProjectsMap);
       setHistory(createHistory(synced));
       setSelectedClipIds(synced.clips[0] ? [synced.clips[0].id] : []);
-      setCurrentTime(0.5);
+      setCurrentTime(synced.id === DEMO_STAGE2_LIVELINK_ID ? 2.8 : 0.8);
+      setShowOnboarding(false);
+      recordRecentProject(synced);
       showToast(`${synced.name}`);
     },
-    [savedProjects, linkedProjectsMap, showToast]
+    [savedProjects, linkedProjectsMap, recordRecentProject, showToast]
   );
 
   const handleOpenNestedProject = useCallback(
@@ -2607,16 +2633,43 @@ export default function App() {
     };
   }, []);
 
+  const demoProjectEntries = useMemo<DemoProjectEntry[]>(() => {
+    const curatedOrder: Array<{ id: string; tagId: string; tagEn: string }> = [
+      { id: DEMO_STAGE2_LIVELINK_ID, tagId: 'Live Link', tagEn: 'Live Link' },
+      { id: SEED_STAGE1_PROJECT_ID, tagId: 'A-Roll Master', tagEn: 'A-Roll Master' },
+      { id: DEMO_AUDIT_WORKSHOP_ID, tagId: 'Audit & Auto-Fix', tagEn: 'Audit & Auto-Fix' },
+    ];
+    const entries: DemoProjectEntry[] = [];
+    for (const item of curatedOrder) {
+      const found = savedProjects.find((p) => p.id === item.id);
+      if (!found) continue;
+      const dur = getTimelineDuration(found.clips).toFixed(1);
+      const resTag = found.settings.resolutionId.startsWith('4k')
+        ? '4K'
+        : found.settings.resolutionId.startsWith('8k')
+          ? '8K'
+          : '1080p';
+      entries.push({
+        id: found.id,
+        name: found.name,
+        meta: `${locale === 'id' ? item.tagId : item.tagEn} · ${dur}s · ${resTag}`,
+      });
+    }
+    return entries;
+  }, [savedProjects, locale]);
+
   return (
     <>
       {showOnboarding ? (
         <OnboardingScreen
           templates={templates}
+          demoProjects={demoProjectEntries}
           recentProjects={recentProjects}
           locale={locale}
           t={t}
           onStartFromTemplate={handleApplyTemplate}
           onStartBlankProject={handleStartBlankProject}
+          onOpenDemoProject={handleOpenSavedProject}
           onOpenRecentProject={handleOpenRecentProject}
           onImportProjectFile={handleImportProjectFile}
           onImportTemplateFile={handleImportTemplateFile}
