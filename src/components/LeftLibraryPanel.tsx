@@ -1,10 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   ArrowRightLeft,
-  ChevronDown,
-  ChevronRight,
   Download,
-  ExternalLink,
   Film,
   FolderOpen,
   Layers,
@@ -47,14 +44,15 @@ interface LeftLibraryPanelProps {
   t: Translations;
   templates: TemplateDocument[];
   activeTemplateId?: string;
-  onApplyTemplate: (template: TemplateDocument) => void;
+  onOpenTemplateGallery: () => void;
+  onSaveAsTemplate: () => void;
   onImportTemplateFile: (file: File) => void;
-  onImportProjectFile: (file: File) => void;
   media: MediaAsset[];
   onImportLocalMedia: (files: FileList) => void;
   onAddMediaToTimeline: (asset: MediaAsset) => void;
   videoSlotClips: Clip[];
   selectedClip: Clip | null;
+  onSelectSlotClip: (clipId: string, startTime: number) => void;
   onReplaceClipMedia: (clipId: string, mediaId: string, mediaName: string) => void;
   onReplaceSlotWithLocalFile: (clipId: string, file: File) => void;
   onAddTextPreset: (preset: TextPresetDefinition) => void;
@@ -80,7 +78,6 @@ interface LeftLibraryPanelProps {
   linkedProjectsMap: ReadonlyMap<string, ProjectDocument>;
   onSaveCurrentProjectToLibrary: () => void;
   onAddNestedProjectToTimeline: (projectId: string) => void;
-  onOpenSavedProject: (projectId: string) => void;
   onImportRcprojAsNested: (file: File) => void;
 }
 
@@ -92,14 +89,15 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   t,
   templates,
   activeTemplateId,
-  onApplyTemplate,
+  onOpenTemplateGallery,
+  onSaveAsTemplate,
   onImportTemplateFile,
-  onImportProjectFile,
   media,
   onImportLocalMedia,
   onAddMediaToTimeline,
   videoSlotClips,
   selectedClip,
+  onSelectSlotClip,
   onReplaceClipMedia,
   onReplaceSlotWithLocalFile,
   onAddTextPreset,
@@ -124,20 +122,17 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   linkedProjectsMap,
   onSaveCurrentProjectToLibrary,
   onAddNestedProjectToTimeline,
-  onOpenSavedProject,
   onImportRcprojAsNested,
 }) => {
   const [textCategory, setTextCategory] = useState<TextPresetCategory>('subtitle');
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const templateInputRef = useRef<HTMLInputElement>(null);
-  const projectInputRef = useRef<HTMLInputElement>(null);
   const nestedProjectInputRef = useRef<HTMLInputElement>(null);
   const lutInputRef = useRef<HTMLInputElement>(null);
   const pluginInputRef = useRef<HTMLInputElement>(null);
   const slotFileInputRef = useRef<HTMLInputElement>(null);
   const subtitleInputRef = useRef<HTMLInputElement>(null);
   const [pendingSlotClipId, setPendingSlotClipId] = useState<string | null>(null);
-  const [slotsExpanded, setSlotsExpanded] = useState(true);
 
   const navItems: Array<{ id: LeftPanelTab; label: string; icon: React.ReactNode }> = [
     { id: 'templates', label: t.tabTemplates, icon: <LayoutTemplate className="w-3.5 h-3.5" /> },
@@ -198,17 +193,6 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) onImportTemplateFile(f);
-          e.target.value = '';
-        }}
-      />
-      <input
-        ref={projectInputRef}
-        type="file"
-        accept=".rcproj,.kcproj,.json"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) onImportProjectFile(f);
           e.target.value = '';
         }}
       />
@@ -291,98 +275,172 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
 
       {/* Dense Tool Pane */}
       <div className="flex-1 min-w-0 overflow-y-auto p-3 space-y-3">
-        {/* 1. TEMPLATES */}
-        {activeTab === 'templates' && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[11px] font-semibold text-[#1A1A1A] dark:text-[#DEDEDE]">
-                {t.templatesHeading}
-              </h2>
-              <div className="flex items-center gap-1">
+        {/* 1. ACTIVE TEMPLATE & VIDEO SLOTS (Dedicated Non-Destructive Slot Workspace) */}
+        {activeTab === 'templates' && (() => {
+          const activeTemplate = activeTemplateId
+            ? templates.find((tpl) => tpl.id === activeTemplateId) ?? null
+            : null;
+          const activeTemplateName = activeTemplate
+            ? locale === 'id'
+              ? activeTemplate.nameId
+              : activeTemplate.nameEn
+            : null;
+          const totalSlotDur = videoSlotClips.reduce((acc, c) => acc + c.duration, 0);
+          const hasSlots = videoSlotClips.length > 0;
+
+          return (
+            <div className="space-y-3" data-testid="template-slots-pane">
+              {/* Pane Header */}
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[11px] font-semibold text-[#1A1A1A] dark:text-[#DEDEDE]">
+                  {t.templatesHeading}
+                </h2>
                 <button
                   type="button"
                   onClick={() => templateInputRef.current?.click()}
                   title={t.importTemplateFile}
-                  className="px-1.5 py-0.5 rounded text-[10px] font-medium border border-[#CCCCCC] dark:border-[#2E2E2E] text-[#444444] dark:text-[#BBBBBB] hover:border-[#888888] dark:hover:border-[#555555] cursor-pointer"
+                  className="px-1.5 py-0.5 rounded text-[10px] font-medium border border-[#CCCCCC] dark:border-[#2E2E2E] text-[#444444] dark:text-[#BBBBBB] hover:border-[#888888] dark:hover:border-[#E59A3C] cursor-pointer"
                 >
                   .rctpl
                 </button>
-                <button
-                  type="button"
-                  onClick={() => projectInputRef.current?.click()}
-                  title={t.importProjectFile}
-                  className="px-1.5 py-0.5 rounded text-[10px] font-medium border border-[#CCCCCC] dark:border-[#2E2E2E] text-[#444444] dark:text-[#BBBBBB] hover:border-[#888888] dark:hover:border-[#555555] cursor-pointer"
-                >
-                  .rcproj
-                </button>
               </div>
-            </div>
 
-            {/* Active Template Video Slots (Collapsible Drop Targets) */}
-            {videoSlotClips.length > 0 && (
-              <div className="space-y-1 pb-2.5 border-b border-[#DCDCDC] dark:border-[#262626]">
-                <button
-                  type="button"
-                  data-testid="btn-toggle-active-slots"
-                  aria-expanded={slotsExpanded}
-                  onClick={() => setSlotsExpanded((v) => !v)}
-                  className="w-full flex items-center justify-between py-0.5 text-[10px] font-semibold text-[#666666] dark:text-[#8A8A8A] hover:text-[#1A1A1A] dark:hover:text-[#DEDEDE] transition-colors cursor-pointer"
-                >
-                  <span className="flex items-center gap-1">
-                    {slotsExpanded ? (
-                      <ChevronDown className="w-3 h-3 shrink-0" />
-                    ) : (
-                      <ChevronRight className="w-3 h-3 shrink-0" />
-                    )}
-                    <span>{t.activeTemplateSlots}</span>
-                  </span>
-                  <span className="px-1.5 py-px rounded-xs font-mono-tabular text-[9px] bg-[#E2E2E2] dark:bg-[#242424] text-[#555555] dark:text-[#9A9A9A]">
-                    {videoSlotClips.length}
-                  </span>
-                </button>
-                {slotsExpanded && (
-                  <div className="space-y-1 pt-0.5">
-                    {videoSlotClips.map((slotClip) => {
-                      const currentMedia = media.find((m) => m.id === slotClip.mediaId);
-                      const slotTitle =
-                        locale === 'id'
-                          ? slotClip.slotLabelId ?? slotClip.name
-                          : slotClip.slotLabelEn ?? slotClip.name;
-                      return (
-                        <div
-                          key={slotClip.id}
-                          onDragOver={(e) => e.preventDefault()}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            const draggedMediaId = e.dataTransfer.getData('application/x-rustcut-media');
-                            if (draggedMediaId) {
-                              const found = media.find((m) => m.id === draggedMediaId);
-                              if (found) onReplaceClipMedia(slotClip.id, found.id, found.name);
-                            } else if (e.dataTransfer.files?.[0]) {
-                              onReplaceSlotWithLocalFile(slotClip.id, e.dataTransfer.files[0]);
-                            }
-                          }}
-                          className="flex items-center gap-2 p-1 rounded bg-[#EAEAEA] dark:bg-[#202020] border border-[#D4D4D4] dark:border-[#2C2C2C]"
-                        >
-                          <div className="w-10 h-6 rounded-xs overflow-hidden bg-black shrink-0">
-                            {currentMedia?.kind === 'image' ? (
-                              <img
-                                src={currentMedia.url}
-                                alt={currentMedia.name}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center text-[9px] text-[#777777]">
-                                VID
+              {hasSlots ? (
+                <>
+                  {/* Compact Active Template Summary Card */}
+                  <div
+                    data-testid="active-template-summary"
+                    className="rounded border border-[#D4D4D4] dark:border-[#2A2A2A] bg-white dark:bg-[#1B1B1B] p-2.5 space-y-2"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      {activeTemplate?.thumbnailUrl ? (
+                        <div className="w-12 h-8 rounded-xs overflow-hidden bg-black shrink-0 border border-[#D8D8D8] dark:border-[#2C2C2C]">
+                          <img
+                            src={activeTemplate.thumbnailUrl}
+                            alt={activeTemplateName ?? ''}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-12 h-8 rounded-xs bg-[#EAEAEA] dark:bg-[#222222] flex items-center justify-center text-[#777777] shrink-0">
+                          <LayoutTemplate className="w-4 h-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-semibold text-[#141414] dark:text-[#EFEFEF] truncate">
+                          {activeTemplateName ?? t.templatesHeading}
+                        </div>
+                        <div className="text-[10px] font-mono-tabular text-[#666666] dark:text-[#8C8C8C] mt-0.5 truncate">
+                          {videoSlotClips.length} slot · {totalSlotDur.toFixed(1)}s
+                          {activeTemplate
+                            ? ` · ${activeTemplate.settings.resolutionId.replace('-', ' ').toUpperCase()}`
+                            : ''}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      data-testid="btn-open-template-gallery"
+                      onClick={onOpenTemplateGallery}
+                      className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xs text-[11px] font-medium border border-[#CCCCCC] dark:border-[#323232] bg-[#F4F4F4] dark:bg-[#222222] text-[#222222] dark:text-[#DFDFDF] hover:border-[#B96F12] dark:hover:border-[#E59A3C] transition-colors cursor-pointer"
+                    >
+                      <LayoutTemplate className="w-3.5 h-3.5 text-[#B96F12] dark:text-[#E59A3C] shrink-0" />
+                      <span>{t.changeTemplateBtn}</span>
+                    </button>
+                  </div>
+
+                  {/* Dedicated Active Video Slots List */}
+                  <div className="space-y-2 pt-1">
+                    <div className="flex items-center justify-between text-[10px] font-semibold text-[#666666] dark:text-[#8A8A8A]">
+                      <span>{t.activeTemplateSlots}</span>
+                      <span className="font-mono-tabular text-[#555555] dark:text-[#9A9A9A]">
+                        {videoSlotClips.length}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {videoSlotClips.map((slotClip) => {
+                        const currentMedia = media.find((m) => m.id === slotClip.mediaId);
+                        const slotDef = activeTemplate?.slots.find(
+                          (s) => s.slotId === slotClip.slotId || s.clipId === slotClip.id
+                        );
+                        const isReplaced = Boolean(
+                          currentMedia?.isUserUploaded ||
+                            (slotDef?.defaultMediaId &&
+                              slotClip.mediaId &&
+                              slotClip.mediaId !== slotDef.defaultMediaId)
+                        );
+                        const isSelected = selectedClip?.id === slotClip.id;
+                        const slotTitle =
+                          locale === 'id'
+                            ? slotClip.slotLabelId ?? slotClip.name
+                            : slotClip.slotLabelEn ?? slotClip.name;
+
+                        return (
+                          <div
+                            key={slotClip.id}
+                            data-testid={`slot-card-${slotClip.id}`}
+                            onClick={() => onSelectSlotClip(slotClip.id, slotClip.startTime)}
+                            onDragOver={(e) => e.preventDefault()}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              const draggedMediaId = e.dataTransfer.getData(
+                                'application/x-rustcut-media'
+                              );
+                              if (draggedMediaId) {
+                                const found = media.find((m) => m.id === draggedMediaId);
+                                if (found) onReplaceClipMedia(slotClip.id, found.id, found.name);
+                              } else if (e.dataTransfer.files?.[0]) {
+                                onReplaceSlotWithLocalFile(slotClip.id, e.dataTransfer.files[0]);
+                              }
+                            }}
+                            className={`rounded p-2 space-y-1.5 border transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-white dark:bg-[#22201C] border-[#B96F12]/70 dark:border-[#E59A3C]/70'
+                                : 'bg-[#EAEAEA]/80 dark:bg-[#1C1C1C] border-[#D4D4D4] dark:border-[#2A2A2A] hover:border-[#999999] dark:hover:border-[#3E3E3E]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <div className="w-11 h-7 rounded-xs overflow-hidden bg-black shrink-0 border border-black/20">
+                                {currentMedia?.kind === 'image' ? (
+                                  <img
+                                    src={currentMedia.url}
+                                    alt={currentMedia.name}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-[9px] text-[#777777]">
+                                    VID
+                                  </div>
+                                )}
                               </div>
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-[10.5px] font-medium text-[#1A1A1A] dark:text-[#E5E5E5] truncate">
-                              {slotTitle}
+                              <div className="min-w-0 flex-1">
+                                <div className="text-[11px] font-medium text-[#161616] dark:text-[#EDEDED] truncate">
+                                  {slotTitle}
+                                </div>
+                                <div className="text-[10px] font-mono-tabular text-[#666666] dark:text-[#8A8A8A] mt-0.5 flex items-center gap-1.5">
+                                  <span>{slotClip.duration.toFixed(1)}s</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span
+                                    className={
+                                      isReplaced
+                                        ? 'text-[#B96F12] dark:text-[#E59A3C] font-medium'
+                                        : ''
+                                    }
+                                  >
+                                    {isReplaced ? t.slotStatusReplaced : t.slotStatusDefault}
+                                  </span>
+                                </div>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-1 mt-0.5">
+
+                            <div
+                              className="flex items-center gap-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
                               <select
                                 aria-label={`${t.replaceSlotMedia} ${slotTitle}`}
                                 value={slotClip.mediaId ?? ''}
@@ -392,7 +450,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                                     onReplaceClipMedia(slotClip.id, chosen.id, chosen.name);
                                   }
                                 }}
-                                className="flex-1 min-w-0 text-[10px] px-1 py-0.5 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#222222] dark:text-[#CCCCCC] outline-none"
+                                className="flex-1 min-w-0 text-[10px] px-1.5 py-1 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#222222] dark:text-[#CCCCCC] outline-none focus:border-[#E59A3C]"
                               >
                                 {videoMediaAssets.map((m) => (
                                   <option key={m.id} value={m.id}>
@@ -405,57 +463,63 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                                 onClick={() => triggerSlotLocalUpload(slotClip.id)}
                                 aria-label={`${t.importLocalMedia} ${slotTitle}`}
                                 title={t.importLocalMedia}
-                                className="p-1 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#555555] dark:text-[#AAAAAA] hover:text-[#111111] dark:hover:text-[#E59A3C] shrink-0 cursor-pointer"
+                                className="p-1 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#555555] dark:text-[#AAAAAA] hover:text-[#111111] dark:hover:text-[#E59A3C] hover:border-[#888888] dark:hover:border-[#E59A3C] shrink-0 cursor-pointer"
                               >
                                 <RefreshCw className="w-3 h-3" />
                               </button>
                             </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
+                        );
+                      })}
+                    </div>
 
-            {/* Dense Template Thumbnail Grid */}
-            <div className="grid grid-cols-1 gap-2">
-              {templates.map((tpl) => {
-                const isSelected = tpl.id === activeTemplateId;
-                const tplName = locale === 'id' ? tpl.nameId : tpl.nameEn;
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => onApplyTemplate(tpl)}
-                    className={`group text-left rounded overflow-hidden border transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'border-[#E59A3C] bg-[#EAEAEA] dark:bg-[#222222]'
-                        : 'border-[#D4D4D4] dark:border-[#2A2A2A] bg-white dark:bg-[#1C1C1C] hover:border-[#999999] dark:hover:border-[#484848]'
-                    }`}
-                  >
-                    {tpl.thumbnailUrl && (
-                      <div className="relative h-20 bg-black overflow-hidden">
-                        <img
-                          src={tpl.thumbnailUrl}
-                          alt={tplName}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
-                        <div className="absolute bottom-1.5 left-2 right-2 flex items-center justify-between text-[10px] font-mono-tabular text-[#E8E8E8]">
-                          <span className="font-sans font-semibold truncate pr-2">{tplName}</span>
-                          <span className="shrink-0 opacity-80">{tpl.slots.length}s</span>
-                        </div>
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
+                    <p className="text-[10px] leading-snug text-[#707070] dark:text-[#7E7E7E] pt-0.5">
+                      {t.slotDropHint}
+                    </p>
+                  </div>
+                </>
+              ) : (
+                /* Clean Non-Template / Custom Timeline Empty State */
+                <div
+                  data-testid="non-template-slots-empty"
+                  className="rounded border border-[#D4D4D4] dark:border-[#2A2A2A] bg-white dark:bg-[#1A1A1A] p-3.5 space-y-3"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#161616] dark:text-[#EDEDED]">
+                      <LayoutTemplate className="w-3.5 h-3.5 text-[#B96F12] dark:text-[#E59A3C]" />
+                      <span>{t.nonTemplateTitle}</span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-[#626262] dark:text-[#8E8E8E]">
+                      {t.nonTemplateHint}
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <button
+                      type="button"
+                      data-testid="btn-open-template-gallery"
+                      onClick={onOpenTemplateGallery}
+                      className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xs text-[11px] font-semibold bg-[#E59A3C] text-[#111111] hover:opacity-90 transition-opacity cursor-pointer"
+                    >
+                      <LayoutTemplate className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t.chooseTemplateBtn}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="btn-save-as-template"
+                      onClick={onSaveAsTemplate}
+                      className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xs text-[11px] font-medium border border-[#CCCCCC] dark:border-[#323232] bg-[#F4F4F4] dark:bg-[#222222] text-[#222222] dark:text-[#D5D5D5] hover:border-[#888888] dark:hover:border-[#555555] transition-colors cursor-pointer"
+                    >
+                      <Save className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t.saveAsTemplateBtn}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* 2. MEDIA BIN + NESTED LINKED PROJECTS (Draggable onto Timeline!) */}
         {activeTab === 'media' && (
@@ -554,15 +618,6 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                               {proj.clips.length} {t.nestedClipsCountLabel}
                             </span>
                             <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                data-testid={`nested-open-${proj.id}`}
-                                onClick={() => onOpenSavedProject(proj.id)}
-                                className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-xs text-[10px] font-medium border border-[#CBD3E3] dark:border-[#344261] text-[#354666] dark:text-[#AFC2EA] hover:bg-[#EAEFF8] dark:hover:bg-[#222C42] cursor-pointer"
-                              >
-                                <ExternalLink className="w-2.5 h-2.5" />
-                                <span>{t.nestedOpenBtn}</span>
-                              </button>
                               <button
                                 type="button"
                                 data-testid={`nested-add-${proj.id}`}

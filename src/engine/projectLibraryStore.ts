@@ -233,7 +233,7 @@ export function createDemoStage2LiveLinkProject(): ProjectDocument {
         linkedAudioMuted: false,
         activePluginIds: [],
         semanticRole: 'nested-master',
-        agentNotes: 'Klip Live Link aktif ke Tahap 1. Klik ganda untuk masuk dan menyunting tanpa render ulang.',
+        agentNotes: 'Referensi Live Link hanya-baca ke Tahap 1. Sunting Tahap 1 secara terpisah dari Beranda lalu sinkronkan.',
       },
       {
         id: 'demo2_v1_bumper_out',
@@ -409,7 +409,7 @@ export function createDemoStage2LiveLinkProject(): ProjectDocument {
           category: 'promo',
           presetId: 'outro-sacred',
           content: 'Master 4K · Sinkronisasi Langsung',
-          subContent: 'Klik Ganda Klip LINK di V1 untuk Menyunting Tahap 1',
+          subContent: 'Referensi Hanya-Baca · Sunting Tahap 1 Secara Terpisah dari Beranda',
           fontSize: 42,
           fontWeight: 600,
           color: '#F5EFE6',

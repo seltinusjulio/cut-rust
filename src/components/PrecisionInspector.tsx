@@ -3,8 +3,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Diamond,
-  ExternalLink,
   Link2,
+  Lock,
   RefreshCw,
   RotateCcw,
   Settings,
@@ -78,7 +78,6 @@ interface PrecisionInspectorProps {
   onReplaceClipWithLocalFile: (clipId: string, file: File) => void;
   onImportCubeLut: (file: File) => void;
   onOpenSettings: () => void;
-  onEditLinkedProject: (linkedProjectId: string, clipId: string) => void;
   onSyncLinkedClipDuration: (clipId: string) => void;
 }
 
@@ -329,7 +328,6 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
   onReplaceClipWithLocalFile,
   onImportCubeLut,
   onOpenSettings,
-  onEditLinkedProject,
   onSyncLinkedClipDuration,
 }) => {
   const replaceVideoRef = useRef<HTMLInputElement>(null);
@@ -570,6 +568,10 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                         <Link2 className="w-3 h-3" />
                         <span>{t.nestedLiveLinkLabel}</span>
                       </span>
+                      <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#536280] dark:text-[#96A9CE]">
+                        <Lock className="w-2.5 h-2.5" />
+                        <span>{t.nestedReadOnlyBadge}</span>
+                      </span>
                     </div>
 
                     <div className="text-xs font-semibold text-[#152038] dark:text-[#E6EEFF] truncate">
@@ -585,27 +587,22 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 pt-0.5">
-                      <button
-                        type="button"
-                        data-testid="btn-edit-linked-project"
-                        onClick={() =>
-                          onEditLinkedProject(selectedClip.linkedProjectId!, selectedClip.id)
-                        }
-                        className="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xs text-[11px] font-semibold bg-[#E59A3C] text-[#111111] hover:opacity-90 cursor-pointer"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">{t.nestedEditSourceBtn}</span>
-                      </button>
+                    <p
+                      data-testid="inspector-nested-readonly-note"
+                      className="text-[10px] leading-snug text-[#4E5E7A] dark:text-[#8FA3CC]"
+                    >
+                      {t.nestedReadOnlyHint}
+                    </p>
+
+                    <div className="pt-0.5">
                       <button
                         type="button"
                         data-testid="btn-sync-linked-duration"
                         onClick={() => onSyncLinkedClipDuration(selectedClip.id)}
-                        title={t.nestedSyncDurationBtn}
-                        aria-label={t.nestedSyncDurationBtn}
-                        className="p-1.5 rounded-xs border border-[#B8C4DD] dark:border-[#3A4D75] bg-white dark:bg-[#141926] text-[#2A3C61] dark:text-[#B4C8EE] hover:border-[#E59A3C] cursor-pointer shrink-0"
+                        className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xs text-[11px] font-medium border border-[#B8C4DD] dark:border-[#3A4D75] bg-white dark:bg-[#141926] text-[#2A3C61] dark:text-[#B4C8EE] hover:border-[#E59A3C] cursor-pointer"
                       >
-                        <RefreshCw className="w-3.5 h-3.5" />
+                        <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{t.nestedSyncDurationBtn}</span>
                       </button>
                     </div>
                   </div>

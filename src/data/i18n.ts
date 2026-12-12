@@ -56,7 +56,7 @@ export interface Translations {
   tabColor: string;
   tabPlugins: string;
 
-  // Templates tab
+  // Templates & Slots tab
   templatesHeading: string;
   applyTemplate: string;
   activeTemplateSlots: string;
@@ -65,6 +65,20 @@ export interface Translations {
   importTemplateFile: string;
   importProjectFile: string;
   templateAppliedNotice: string;
+  templateGalleryTitle: string;
+  templateGallerySubtitle: string;
+  changeTemplateBtn: string;
+  chooseTemplateBtn: string;
+  saveAsTemplateBtn: string;
+  nonTemplateTitle: string;
+  nonTemplateHint: string;
+  slotStatusDefault: string;
+  slotStatusReplaced: string;
+  slotDropHint: string;
+  confirmApplyTemplateTitle: string;
+  confirmApplyTemplateDesc: string;
+  confirmApplyTemplateBtn: string;
+  cancelBtn: string;
 
   // Media tab
   mediaHeading: string;
@@ -174,6 +188,8 @@ export interface Translations {
   nestedAddedToast: string;
   nestedBadge: string;
   nestedLiveLinkLabel: string;
+  nestedReadOnlyBadge: string;
+  nestedReadOnlyHint: string;
   nestedOpenBtn: string;
   nestedSourceDurationLabel: string;
   nestedClipsCountLabel: string;
@@ -380,14 +396,14 @@ export const DICTIONARY: Record<Locale, Translations> = {
     dropOverlayTitle: 'Lepaskan berkas untuk mengimpor',
     dropOverlayHint: 'Mendukung Video, Audio (.mp3/.wav), Foto, Subtitle (.srt/.vtt), Proyek (.rcproj), Template (.rctpl), LUT (.cube), dan Plug-in (.rcplug)',
 
-    tabTemplates: 'Template',
+    tabTemplates: 'Slot',
     tabMedia: 'Media',
     tabText: 'Teks',
     tabTransitions: 'Transisi',
     tabColor: 'Warna',
     tabPlugins: 'Plug-in',
 
-    templatesHeading: 'Template',
+    templatesHeading: 'Slot Template',
     applyTemplate: 'Muat',
     activeTemplateSlots: 'Slot Video Aktif',
     replaceSlotMedia: 'Ganti Video',
@@ -395,6 +411,20 @@ export const DICTIONARY: Record<Locale, Translations> = {
     importTemplateFile: 'Impor .rctpl',
     importProjectFile: 'Buka .rcproj',
     templateAppliedNotice: 'Template dimuat',
+    templateGalleryTitle: 'Galeri Template',
+    templateGallerySubtitle: 'Pilih struktur klip, teks, transisi, dan color grade siap pakai untuk proyek ini.',
+    changeTemplateBtn: 'Ganti Template…',
+    chooseTemplateBtn: 'Pilih Template…',
+    saveAsTemplateBtn: 'Simpan jadi Template',
+    nonTemplateTitle: 'Timeline Kustom',
+    nonTemplateHint: 'Proyek ini tidak terikat ke slot template. Pilih template dari galeri atau simpan susunan saat ini sebagai .rctpl.',
+    slotStatusDefault: 'Bawaan',
+    slotStatusReplaced: 'Terganti',
+    slotDropHint: 'Klik slot untuk lompat ke klip · seret media untuk mengganti.',
+    confirmApplyTemplateTitle: 'Ganti timeline dengan template',
+    confirmApplyTemplateDesc: 'Seluruh klip dan susunan pada timeline saat ini akan diganti oleh template pilihan Anda.',
+    confirmApplyTemplateBtn: 'Terapkan & Ganti Timeline',
+    cancelBtn: 'Batal',
 
     mediaHeading: 'Media',
     importLocalMedia: 'Impor Media',
@@ -491,11 +521,13 @@ export const DICTIONARY: Record<Locale, Translations> = {
     nestedEditingBanner: 'Menyunting Proyek Sumber (Live Link)',
     nestedAudioSection: 'Audio Proyek Tertaut',
     nestedCycleBlocked: 'Tidak bisa menautkan proyek ini karena akan membentuk referensi melingkar.',
-    nestedSyncedToast: 'Perubahan disinkronkan otomatis ke proyek induk',
+    nestedSyncedToast: 'Proyek tertaut disinkronkan dengan versi terbaru',
     nestedSavedToast: 'Proyek disimpan ke Pustaka Proyek Tertaut',
     nestedAddedToast: 'Proyek tertaut ditambahkan ke timeline',
     nestedBadge: 'LINK',
-    nestedLiveLinkLabel: 'Tautan Langsung · Tanpa Ekspor Ulang',
+    nestedLiveLinkLabel: 'Tautan Langsung · Hanya-Baca',
+    nestedReadOnlyBadge: 'Hanya-Baca',
+    nestedReadOnlyHint: 'Isi proyek tertaut terkunci di sini. Buka proyek sumber secara terpisah dari Beranda untuk menyuntingnya.',
     nestedOpenBtn: 'Buka',
     nestedSourceDurationLabel: 'Durasi Sumber',
     nestedClipsCountLabel: 'klip',
@@ -697,14 +729,14 @@ export const DICTIONARY: Record<Locale, Translations> = {
     dropOverlayTitle: 'Drop files to import',
     dropOverlayHint: 'Supports Video, Audio (.mp3/.wav), Image, Subtitles (.srt/.vtt), Project (.rcproj), Template (.rctpl), 3D LUT (.cube), and Plugin (.rcplug)',
 
-    tabTemplates: 'Templates',
+    tabTemplates: 'Slots',
     tabMedia: 'Media',
     tabText: 'Text',
     tabTransitions: 'Transitions',
     tabColor: 'Color',
     tabPlugins: 'Plugins',
 
-    templatesHeading: 'Templates',
+    templatesHeading: 'Template Slots',
     applyTemplate: 'Load',
     activeTemplateSlots: 'Active Video Slots',
     replaceSlotMedia: 'Replace Video',
@@ -712,6 +744,20 @@ export const DICTIONARY: Record<Locale, Translations> = {
     importTemplateFile: 'Import .rctpl',
     importProjectFile: 'Open .rcproj',
     templateAppliedNotice: 'Template loaded',
+    templateGalleryTitle: 'Template Gallery',
+    templateGallerySubtitle: 'Choose a ready-made clip structure, text pack, transitions, and color grade for this project.',
+    changeTemplateBtn: 'Change Template…',
+    chooseTemplateBtn: 'Browse Templates…',
+    saveAsTemplateBtn: 'Save as Template',
+    nonTemplateTitle: 'Custom Timeline',
+    nonTemplateHint: 'This project is not bound to template slots. Browse templates or save your current edit as a reusable .rctpl.',
+    slotStatusDefault: 'Default',
+    slotStatusReplaced: 'Replaced',
+    slotDropHint: 'Click a slot to jump to it · drop media to replace.',
+    confirmApplyTemplateTitle: 'Replace timeline with template',
+    confirmApplyTemplateDesc: 'All clips and layers in the current timeline will be replaced by the selected template.',
+    confirmApplyTemplateBtn: 'Apply & Replace Timeline',
+    cancelBtn: 'Cancel',
 
     mediaHeading: 'Media',
     importLocalMedia: 'Import Media',
@@ -808,11 +854,13 @@ export const DICTIONARY: Record<Locale, Translations> = {
     nestedEditingBanner: 'Editing Source Project (Live Link)',
     nestedAudioSection: 'Linked Project Audio',
     nestedCycleBlocked: 'Cannot link this project because it would create a circular reference.',
-    nestedSyncedToast: 'Changes automatically synced to parent project',
+    nestedSyncedToast: 'Linked project synced to latest version',
     nestedSavedToast: 'Project saved to Linked Project Library',
     nestedAddedToast: 'Linked project added to timeline',
     nestedBadge: 'LINK',
-    nestedLiveLinkLabel: 'Live Link · Lossless Composite',
+    nestedLiveLinkLabel: 'Live Link · Read-Only',
+    nestedReadOnlyBadge: 'Read-Only',
+    nestedReadOnlyHint: 'Linked project contents are locked here. Open the source project separately from Home to edit it.',
     nestedOpenBtn: 'Open',
     nestedSourceDurationLabel: 'Source Duration',
     nestedClipsCountLabel: 'clips',

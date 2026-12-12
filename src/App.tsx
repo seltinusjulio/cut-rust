@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Link2, Upload } from 'lucide-react';
+import { Upload } from 'lucide-react';
 import type {
   AgentCapturedFrame,
   AgentCommand,
@@ -81,7 +81,6 @@ import { RustCutAudioEngine } from './engine/webAudioPlayer';
 import {
   createNestedProjectClip,
   evaluateAudioClipsWithNested,
-  resolveLinkedProject,
   syncProjectLinkedClips,
   wouldCreateProjectCycle,
 } from './engine/nestedProjectEngine';
@@ -121,6 +120,7 @@ import {
 } from './components/OnboardingScreen';
 import { SettingsModal } from './components/SettingsModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
+import { TemplateGalleryModal } from './components/TemplateGalleryModal';
 import { TopBar } from './components/TopBar';
 import { LeftLibraryPanel } from './components/LeftLibraryPanel';
 import { PreviewMonitor } from './components/PreviewMonitor';
@@ -247,9 +247,6 @@ export default function App() {
   );
   const [recentProjects, setRecentProjects] = useState<RecentProjectEntry[]>(loadRecentProjects);
   const [savedProjects, setSavedProjects] = useState<ProjectDocument[]>(loadSavedProjects);
-  const [parentProjectStack, setParentProjectStack] = useState<
-    Array<{ project: ProjectDocument; currentTime: number; selectedClipIds: string[] }>
-  >([]);
   const [plugins, setPlugins] = useState<RcPlugin[]>(INITIAL_PLUGINS);
   const [selectedClipIds, setSelectedClipIds] = useState<string[]>(['hom-v1-1']);
   const [clipboardClips, setClipboardClips] = useState<Clip[]>([]);
@@ -266,6 +263,7 @@ export default function App() {
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [pluginModalOpen, setPluginModalOpen] = useState(false);
+  const [templateGalleryModalOpen, setTemplateGalleryModalOpen] = useState(false);
   const [automationDrawerOpen, setAutomationDrawerOpen] = useState(false);
   const [agentSchemaModalOpen, setAgentSchemaModalOpen] = useState(false);
   const [globalFileDragActive, setGlobalFileDragActive] = useState(false);
@@ -321,9 +319,9 @@ export default function App() {
   );
   const videoSlotClips = useMemo(
     () =>
-      project.clips.filter(
-        (c) => c.type === 'video' && c.trackId === 'track-v1' && !c.linkedProjectId
-      ),
+      project.clips
+        .filter((c) => c.type === 'video' && Boolean(c.slotId) && !c.linkedProjectId)
+        .sort((a, b) => a.startTime - b.startTime),
     [project.clips]
   );
   const colorClips = useMemo(
@@ -341,12 +339,9 @@ export default function App() {
     for (const saved of savedProjects) {
       map.set(saved.id, saved);
     }
-    for (const entry of parentProjectStack) {
-      map.set(entry.project.id, entry.project);
-    }
     map.set(project.id, project);
     return map;
-  }, [savedProjects, parentProjectStack, project]);
+  }, [savedProjects, project]);
 
   // Keep saved project library in sync when editing a project that is already in the library
   useEffect(() => {
@@ -911,7 +906,6 @@ export default function App() {
       if (savedMatch) {
         setIsPlaying(false);
         setPlaybackRate(1);
-        setParentProjectStack([]);
         const synced = syncProjectLinkedClips(savedMatch, linkedProjectsMap);
         setHistory(createHistory(synced));
         setSelectedClipIds(synced.clips[0] ? [synced.clips[0].id] : []);
@@ -1695,7 +1689,6 @@ export default function App() {
       if (!target) return;
       setIsPlaying(false);
       setPlaybackRate(1);
-      setParentProjectStack([]);
       const synced = syncProjectLinkedClips(target, linkedProjectsMap);
       setHistory(createHistory(synced));
       setSelectedClipIds(synced.clips[0] ? [synced.clips[0].id] : []);
@@ -1706,70 +1699,6 @@ export default function App() {
     },
     [savedProjects, linkedProjectsMap, recordRecentProject, showToast]
   );
-
-  const handleOpenNestedProject = useCallback(
-    (linkedProjectId: string, clipId?: string) => {
-      const clickedClip = clipId ? project.clips.find((c) => c.id === clipId) : undefined;
-      const target =
-        linkedProjectsMap.get(linkedProjectId) ??
-        (clickedClip ? resolveLinkedProject(clickedClip, linkedProjectsMap) : null);
-      if (!target) return;
-
-      setIsPlaying(false);
-      setPlaybackRate(1);
-
-      // Persist both current host and target sub-project in local library
-      setSavedProjects((prev) => {
-        let next = upsertProjectInLibrary(prev, project);
-        next = upsertProjectInLibrary(next, target);
-        saveProjectsToStorage(next);
-        return next;
-      });
-
-      setParentProjectStack((prev) => [
-        ...prev,
-        {
-          project,
-          currentTime,
-          selectedClipIds,
-        },
-      ]);
-
-      setHistory(createHistory(target));
-      setSelectedClipIds(target.clips[0] ? [target.clips[0].id] : []);
-      setCurrentTime(0.5);
-      showToast(`${t.nestedEditingBanner}: ${target.name}`);
-    },
-    [project, currentTime, selectedClipIds, linkedProjectsMap, showToast, t.nestedEditingBanner]
-  );
-
-  const handleReturnToParentProject = useCallback(() => {
-    if (parentProjectStack.length === 0) return;
-    setIsPlaying(false);
-    setPlaybackRate(1);
-
-    const editedChild = { ...project, updatedAt: new Date().toISOString() };
-    const parentEntry = parentProjectStack[parentProjectStack.length - 1];
-
-    const updatedMap = new Map(linkedProjectsMap);
-    updatedMap.set(editedChild.id, editedChild);
-
-    const syncedParent = syncProjectLinkedClips(parentEntry.project, updatedMap);
-    updatedMap.set(syncedParent.id, syncedParent);
-
-    setSavedProjects((prev) => {
-      let next = upsertProjectInLibrary(prev, editedChild);
-      next = upsertProjectInLibrary(next, syncedParent);
-      saveProjectsToStorage(next);
-      return next;
-    });
-
-    setParentProjectStack((prev) => prev.slice(0, -1));
-    setHistory(createHistory(syncedParent));
-    setSelectedClipIds(parentEntry.selectedClipIds);
-    setCurrentTime(clamp(parentEntry.currentTime, 0, getTimelineDuration(syncedParent.clips)));
-    showToast(`${t.nestedSyncedToast} (${editedChild.name})`);
-  }, [parentProjectStack, project, linkedProjectsMap, showToast, t.nestedSyncedToast]);
 
   const handleSyncLinkedClipDuration = useCallback(
     (clipId: string) => {
@@ -2717,43 +2646,6 @@ export default function App() {
             t={t}
           />
 
-          {/* Nested / Linked Source Project Breadcrumb Bar */}
-          {parentProjectStack.length > 0 && (
-            <div
-              data-testid="nested-breadcrumb-bar"
-              className="h-8 shrink-0 px-3 flex items-center justify-between gap-3 border-b border-[#B9C6DF] dark:border-[#304266] bg-[#E6ECF7] dark:bg-[#172033] text-xs select-none"
-            >
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Link2 className="w-3.5 h-3.5 text-[#3B5998] dark:text-[#7DA2F0] shrink-0" />
-                <span className="text-[11px] font-medium text-[#4A5E85] dark:text-[#96ACD9] shrink-0 hidden sm:inline">
-                  {t.nestedEditingBanner}:
-                </span>
-                {parentProjectStack.map((entry, idx) => (
-                  <span
-                    key={`${entry.project.id}-${idx}`}
-                    className="inline-flex items-center gap-1 text-[11px] text-[#4E5E7A] dark:text-[#8FA3CC] truncate max-w-[180px]"
-                  >
-                    <span className="truncate">{entry.project.name}</span>
-                    <ChevronRight className="w-3 h-3 shrink-0 opacity-70" />
-                  </span>
-                ))}
-                <span className="text-[11px] font-semibold text-[#16223A] dark:text-[#E8F0FF] truncate">
-                  {project.name}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                data-testid="btn-return-parent-project"
-                onClick={handleReturnToParentProject}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-xs text-[11px] font-semibold bg-[#E59A3C] text-[#111111] hover:opacity-90 shrink-0 cursor-pointer whitespace-nowrap"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>{t.nestedReturnParentBtn}</span>
-              </button>
-            </div>
-          )}
-
           {/* Main Workstation Row with Draggable Desktop Resize Splitters */}
           <main className="flex-1 min-h-0 flex overflow-hidden">
             {!leftCollapsed && (
@@ -2766,14 +2658,26 @@ export default function App() {
                   t={t}
                   templates={templates}
                   activeTemplateId={project.templateOriginId}
-                  onApplyTemplate={handleApplyTemplate}
+                  onOpenTemplateGallery={() => setTemplateGalleryModalOpen(true)}
+                  onSaveAsTemplate={() => setExportModalOpen(true)}
                   onImportTemplateFile={handleImportTemplateFile}
-                  onImportProjectFile={handleImportProjectFile}
                   media={project.media}
                   onImportLocalMedia={handleImportLocalMedia}
                   onAddMediaToTimeline={(asset) => handleAddMediaToTimeline(asset)}
                   videoSlotClips={videoSlotClips}
                   selectedClip={selectedClip}
+                  onSelectSlotClip={(clipId, startTime) => {
+                    setIsPlaying(false);
+                    setSelectedClipId(clipId);
+                    const targetClip = project.clips.find((c) => c.id === clipId);
+                    const safeOffset = targetClip
+                      ? Math.min(
+                          Math.max((targetClip.transitionInDuration ?? 0) + 0.15, 0.25),
+                          Math.max(0, targetClip.duration * 0.45),
+                        )
+                      : 0;
+                    setCurrentTime(Math.round((startTime + safeOffset) * 100) / 100);
+                  }}
                   onReplaceClipMedia={handleReplaceClipMedia}
                   onReplaceSlotWithLocalFile={handleReplaceSlotWithLocalFile}
                   onAddTextPreset={(preset) => handleAddTextPreset(preset)}
@@ -2798,7 +2702,6 @@ export default function App() {
                   linkedProjectsMap={linkedProjectsMap}
                   onSaveCurrentProjectToLibrary={handleSaveCurrentProjectToLibrary}
                   onAddNestedProjectToTimeline={(projId) => handleAddNestedProjectToTimeline(projId)}
-                  onOpenSavedProject={handleOpenSavedProject}
                   onImportRcprojAsNested={handleImportRcprojAsNested}
                 />
                 <div
@@ -2919,7 +2822,6 @@ export default function App() {
                     onReplaceClipWithLocalFile={handleReplaceSlotWithLocalFile}
                     onImportCubeLut={handleImportCubeLut}
                     onOpenSettings={() => setSettingsModalOpen(true)}
-                    onEditLinkedProject={handleOpenNestedProject}
                     onSyncLinkedClipDuration={handleSyncLinkedClipDuration}
                   />
                 </>
@@ -3043,7 +2945,6 @@ export default function App() {
               if (found) showToast(`${found.name} → clip`);
             }}
             onAddColorLayer={handleAddColorLayer}
-            onDoubleClickNestedClip={handleOpenNestedProject}
             onDropNestedProjectOnTrack={handleDropNestedProjectOnTrack}
           />
 
@@ -3065,6 +2966,18 @@ export default function App() {
             onClose={() => setPluginModalOpen(false)}
             onCreatePlugin={handleCreateCustomPlugin}
             t={t}
+          />
+
+          <TemplateGalleryModal
+            open={templateGalleryModalOpen}
+            templates={templates}
+            activeTemplateId={project.templateOriginId}
+            hasExistingClips={project.clips.length > 0}
+            locale={locale}
+            t={t}
+            onClose={() => setTemplateGalleryModalOpen(false)}
+            onApplyTemplate={handleApplyTemplate}
+            onImportTemplateFile={handleImportTemplateFile}
           />
         </div>
       )}

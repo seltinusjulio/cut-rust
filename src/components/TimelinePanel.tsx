@@ -10,7 +10,6 @@ import {
   Copy,
   Eye,
   EyeOff,
-  ExternalLink,
   Film,
   Link2,
   Lock,
@@ -105,7 +104,6 @@ interface TimelinePanelProps {
   onDropLutOnTrack: (lutId: string) => void;
   onDropPluginOnClip: (clipId: string, pluginId: string) => void;
   onAddColorLayer: () => void;
-  onDoubleClickNestedClip: (linkedProjectId: string, clipId: string) => void;
   onDropNestedProjectOnTrack: (linkedProjectId: string, startTime: number, trackId: string) => void;
 }
 
@@ -185,7 +183,6 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   onDropLutOnTrack,
   onDropPluginOnClip,
   onAddColorLayer,
-  onDoubleClickNestedClip,
   onDropNestedProjectOnTrack,
 }) => {
   const [clipDropHighlight, setClipDropHighlight] = useState<ClipDropHighlight | null>(null);
@@ -1358,12 +1355,6 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                               e.stopPropagation();
                               setContextMenu(null);
                             }}
-                            onDoubleClick={(e) => {
-                              if (clip.linkedProjectId) {
-                                e.stopPropagation();
-                                onDoubleClickNestedClip(clip.linkedProjectId, clip.id);
-                              }
-                            }}
                             onContextMenu={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
@@ -1743,31 +1734,6 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
           onMouseDown={(e) => e.stopPropagation()}
           className="fixed z-50 w-52 py-1 rounded border border-[#CCCCCC] dark:border-[#303030] bg-[#F8F8F8] dark:bg-[#1C1C1C] shadow-2xl"
         >
-          {(() => {
-            const ctxClip = clips.find((c) => c.id === contextMenu.clipId);
-            if (!ctxClip?.linkedProjectId) return null;
-            return (
-              <>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    const projId = ctxClip.linkedProjectId!;
-                    const cid = ctxClip.id;
-                    setContextMenu(null);
-                    onDoubleClickNestedClip(projId, cid);
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-semibold text-[#9C5C0E] dark:text-[#E59A3C] hover:bg-[#E59A3C]/15 cursor-pointer"
-                >
-                  <span className="flex items-center gap-2">
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>{t.nestedEditSourceBtn}</span>
-                  </span>
-                </button>
-                <div className="my-1 border-t border-[#DCDCDC] dark:border-[#2A2A2A]" />
-              </>
-            );
-          })()}
           <button
             type="button"
             role="menuitem"
