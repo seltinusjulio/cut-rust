@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   ArrowRightLeft,
+  Check,
   Download,
   Film,
   FolderOpen,
@@ -11,7 +12,7 @@ import {
   Palette,
   Plus,
   Puzzle,
-  RefreshCw,
+  RotateCcw,
   Save,
   Type,
   Upload,
@@ -81,6 +82,9 @@ interface LeftLibraryPanelProps {
   onImportRcprojAsNested: (file: File) => void;
 }
 
+type MediaSubTab = 'assets' | 'linked';
+type MediaKindFilter = 'all' | 'visual' | 'audio';
+
 export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   widthPx,
   activeTab,
@@ -125,6 +129,8 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   onImportRcprojAsNested,
 }) => {
   const [textCategory, setTextCategory] = useState<TextPresetCategory>('subtitle');
+  const [mediaSubTab, setMediaSubTab] = useState<MediaSubTab>('assets');
+  const [mediaFilter, setMediaFilter] = useState<MediaKindFilter>('all');
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const templateInputRef = useRef<HTMLInputElement>(null);
   const nestedProjectInputRef = useRef<HTMLInputElement>(null);
@@ -163,7 +169,18 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   const transitionPlugins = plugins.filter((p) => p.enabled && p.category === 'transition');
   const activeColorClip =
     selectedClip?.type === 'color' ? selectedClip : colorClips[0] ?? null;
+  const isColorLayerSelected = Boolean(activeColorClip && selectedClip?.id === activeColorClip.id);
   const videoMediaAssets = media.filter((m) => m.kind !== 'audio');
+  const filteredMediaAssets = media.filter((m) => {
+    if (mediaFilter === 'visual') return m.kind !== 'audio';
+    if (mediaFilter === 'audio') return m.kind === 'audio';
+    return true;
+  });
+  const linkableProjects = savedProjects.filter(
+    (p) => !wouldCreateProjectCycle(currentProjectId, p.id, linkedProjectsMap)
+  );
+  const isAudioClipSelected = selectedClip?.type === 'audio';
+  const canApplyVisualAction = Boolean(selectedClip && selectedClip.type !== 'audio');
 
   return (
     <aside
@@ -193,6 +210,18 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) onImportTemplateFile(f);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={nestedProjectInputRef}
+        data-testid="input-import-nested-rcproj"
+        type="file"
+        accept=".rcproj,application/json"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onImportRcprojAsNested(f);
           e.target.value = '';
         }}
       />
@@ -295,14 +324,6 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                 <h2 className="text-[11px] font-semibold text-[#1A1A1A] dark:text-[#DEDEDE]">
                   {t.templatesHeading}
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => templateInputRef.current?.click()}
-                  title={t.importTemplateFile}
-                  className="px-1.5 py-0.5 rounded text-[10px] font-medium border border-[#CCCCCC] dark:border-[#2E2E2E] text-[#444444] dark:text-[#BBBBBB] hover:border-[#888888] dark:hover:border-[#E59A3C] cursor-pointer"
-                >
-                  .rctpl
-                </button>
               </div>
 
               {hasSlots ? (
@@ -366,6 +387,9 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                         const slotDef = activeTemplate?.slots.find(
                           (s) => s.slotId === slotClip.slotId || s.clipId === slotClip.id
                         );
+                        const defaultMediaAsset = slotDef?.defaultMediaId
+                          ? media.find((m) => m.id === slotDef.defaultMediaId)
+                          : undefined;
                         const isReplaced = Boolean(
                           currentMedia?.isUserUploaded ||
                             (slotDef?.defaultMediaId &&
@@ -458,6 +482,24 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                                   </option>
                                 ))}
                               </select>
+                              {isReplaced && defaultMediaAsset && (
+                                <button
+                                  type="button"
+                                  data-testid={`slot-reset-${slotClip.id}`}
+                                  onClick={() =>
+                                    onReplaceClipMedia(
+                                      slotClip.id,
+                                      defaultMediaAsset.id,
+                                      defaultMediaAsset.name
+                                    )
+                                  }
+                                  aria-label={t.slotResetToDefault}
+                                  title={t.slotResetToDefault}
+                                  className="p-1 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#B96F12] dark:text-[#E59A3C] hover:border-[#B96F12] dark:hover:border-[#E59A3C] shrink-0 cursor-pointer"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => triggerSlotLocalUpload(slotClip.id)}
@@ -465,7 +507,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                                 title={t.importLocalMedia}
                                 className="p-1 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#555555] dark:text-[#AAAAAA] hover:text-[#111111] dark:hover:text-[#E59A3C] hover:border-[#888888] dark:hover:border-[#E59A3C] shrink-0 cursor-pointer"
                               >
-                                <RefreshCw className="w-3 h-3" />
+                                <Upload className="w-3 h-3" />
                               </button>
                             </div>
                           </div>
@@ -521,70 +563,273 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
           );
         })()}
 
-        {/* 2. MEDIA BIN + NESTED LINKED PROJECTS (Draggable onto Timeline!) */}
+        {/* 2. MEDIA BIN & LINKED PROJECTS (Clean Sub-tab Separation) */}
         {activeTab === 'media' && (
-          <div className="space-y-3">
-            {/* Linked / Nested Projects Section */}
+          <div className="space-y-2.5">
+            {/* Sub-tab Switch: Media | Linked Projects */}
             <div
-              data-testid="nested-projects-section"
-              className="rounded border border-[#C6CEDF] dark:border-[#303B54] bg-[#ECEFF6] dark:bg-[#181D29] p-2 space-y-2"
+              role="tablist"
+              aria-label={t.mediaHeading}
+              className="grid grid-cols-2 gap-1 p-0.5 rounded bg-[#E4E4E4] dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#262626]"
             >
-              <input
-                ref={nestedProjectInputRef}
-                data-testid="input-import-nested-rcproj"
-                type="file"
-                accept=".rcproj,application/json"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) onImportRcprojAsNested(f);
-                  e.target.value = '';
-                }}
-              />
-              <div className="flex items-center justify-between gap-1.5">
+              <button
+                type="button"
+                role="tab"
+                data-testid="media-subtab-assets"
+                aria-selected={mediaSubTab === 'assets'}
+                onClick={() => setMediaSubTab('assets')}
+                className={`py-1 px-1.5 rounded-xs text-[10px] font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
+                  mediaSubTab === 'assets'
+                    ? 'bg-white dark:bg-[#282828] text-[#111111] dark:text-[#F0F0F0]'
+                    : 'text-[#606060] dark:text-[#8E8E8E] hover:text-[#111111] dark:hover:text-[#DCDCDC]'
+                }`}
+              >
+                {t.mediaSubtabAssets} ({media.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                data-testid="media-subtab-linked"
+                aria-selected={mediaSubTab === 'linked'}
+                onClick={() => setMediaSubTab('linked')}
+                className={`py-1 px-1.5 rounded-xs text-[10px] font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
+                  mediaSubTab === 'linked'
+                    ? 'bg-white dark:bg-[#252F45] text-[#1B253A] dark:text-[#DCE6FF]'
+                    : 'text-[#606060] dark:text-[#8E8E8E] hover:text-[#111111] dark:hover:text-[#DCDCDC]'
+                }`}
+              >
+                {t.mediaSubtabLinked} ({linkableProjects.length})
+              </button>
+            </div>
+
+            {mediaSubTab === 'assets' ? (
+              <div className="space-y-2.5" data-testid="media-assets-pane">
+                {/* Header + Import CTA */}
+                <div className="flex items-center justify-between gap-2">
+                  {/* Type Filter Segmented Strip */}
+                  <div className="flex items-center gap-0.5 p-0.5 rounded-xs bg-[#E4E4E4] dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#262626]">
+                    {(
+                      [
+                        { id: 'all', label: t.mediaFilterAll },
+                        { id: 'visual', label: t.mediaFilterVideo },
+                        { id: 'audio', label: t.mediaFilterAudio },
+                      ] as Array<{ id: MediaKindFilter; label: string }>
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        data-testid={`media-filter-${f.id}`}
+                        onClick={() => setMediaFilter(f.id)}
+                        className={`px-1.5 py-0.5 rounded-xs text-[9px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                          mediaFilter === f.id
+                            ? 'bg-white dark:bg-[#282828] text-[#111111] dark:text-[#E59A3C]'
+                            : 'text-[#606060] dark:text-[#8A8A8A] hover:text-[#111111] dark:hover:text-[#DCDCDC]'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => mediaInputRef.current?.click()}
+                    className="flex items-center gap-1 px-2 py-1 rounded-xs text-[10px] font-semibold bg-[#222222] text-white dark:bg-[#2C2C2C] dark:text-[#EFEFEF] hover:dark:bg-[#383838] cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Upload className="w-3 h-3" />
+                    <span>{t.importLocalMedia}</span>
+                  </button>
+                </div>
+
+                <div
+                  onDragOver={(e) => {
+                    if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+                  }}
+                  onDrop={(e) => {
+                    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onImportLocalMedia(e.dataTransfer.files);
+                    }
+                  }}
+                  className="min-h-[120px]"
+                >
+                  {media.length === 0 ? (
+                    <p className="text-xs text-[#777777] py-8 text-center">{t.noMediaEmpty}</p>
+                  ) : filteredMediaAssets.length === 0 ? (
+                    <p className="text-[11px] text-[#777777] py-6 text-center">{t.noMediaInFilter}</p>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      {filteredMediaAssets.map((asset) => {
+                        const isAudio = asset.kind === 'audio';
+                        const canAssignToSelected =
+                          (isAudio && selectedClip?.type === 'audio') ||
+                          (!isAudio && selectedClip?.type === 'video' && !selectedClip.linkedProjectId);
+                        const miniPeaks = asset.waveformPeaks?.slice(0, 32);
+
+                        return (
+                          <div
+                            key={asset.id}
+                            data-testid={`media-asset-${asset.id}`}
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData(
+                                isAudio ? 'application/x-rustcut-audio' : 'application/x-rustcut-media',
+                                asset.id
+                              );
+                              e.dataTransfer.effectAllowed = 'copy';
+                            }}
+                            className="rounded overflow-hidden border border-[#D4D4D4] dark:border-[#2A2A2A] bg-white dark:bg-[#1E1E1E] cursor-grab active:cursor-grabbing"
+                          >
+                            <div
+                              className={`relative aspect-video overflow-hidden ${
+                                isAudio ? 'bg-[#122624]' : 'bg-black'
+                              }`}
+                            >
+                              {asset.kind === 'image' ? (
+                                <img
+                                  src={asset.url}
+                                  alt={asset.name}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : isAudio ? (
+                                <div className="w-full h-full flex flex-col justify-between p-1.5">
+                                  <div className="flex items-center justify-between">
+                                    <Music className="w-3.5 h-3.5 text-[#5AC8BA]" />
+                                    <span className="text-[8px] font-mono-tabular text-[#8EDCD2]">
+                                      {asset.duration.toFixed(0)}s
+                                    </span>
+                                  </div>
+                                  {miniPeaks && miniPeaks.length > 0 && (
+                                    <svg
+                                      aria-hidden="true"
+                                      className="w-full h-7"
+                                      viewBox={`0 0 ${miniPeaks.length} 24`}
+                                      preserveAspectRatio="none"
+                                    >
+                                      {miniPeaks.map((p, idx) => {
+                                        const h = Math.max(2, p * 20);
+                                        return (
+                                          <rect
+                                            key={idx}
+                                            x={idx + 0.18}
+                                            y={22 - h}
+                                            width={0.62}
+                                            height={h}
+                                            fill="#4BB8AA"
+                                            opacity={0.85}
+                                          />
+                                        );
+                                      })}
+                                    </svg>
+                                  )}
+                                </div>
+                              ) : (
+                                <video src={asset.url} muted playsInline className="w-full h-full object-cover" />
+                              )}
+                              <span
+                                className={`absolute bottom-1 right-1 text-[9px] font-mono-tabular px-1 rounded-xs ${
+                                  isAudio
+                                    ? 'text-[#D6FAF5] bg-[#1E5C56]/85'
+                                    : 'text-white/90 bg-black/65'
+                                }`}
+                              >
+                                {isAudio ? t.audioBadge : asset.width >= 3840 ? '4K' : 'HD'}
+                              </span>
+                            </div>
+                            <div className="p-1.5 space-y-1">
+                              <div
+                                title={asset.name}
+                                className="text-[10px] font-medium text-[#1E1E1E] dark:text-[#DCDCDC] truncate"
+                              >
+                                {asset.name}
+                              </div>
+                              <div className="flex items-center gap-1 min-w-0">
+                                {canAssignToSelected && selectedClip ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      data-testid={`media-add-${asset.id}`}
+                                      aria-label={`${t.addToTimeline} ${asset.name}`}
+                                      title={t.addToTimeline}
+                                      onClick={() => onAddMediaToTimeline(asset)}
+                                      className="px-1.5 py-0.5 rounded-xs text-[10px] font-semibold bg-[#E6E6E6] dark:bg-[#2A2A2A] text-[#222222] dark:text-[#DCDCDC] hover:bg-[#D5D5D5] dark:hover:bg-[#363636] shrink-0 cursor-pointer flex items-center justify-center"
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => onReplaceClipMedia(selectedClip.id, asset.id, asset.name)}
+                                      className="flex-1 min-w-0 py-0.5 px-1 rounded-xs text-[9px] font-semibold text-[#B96F12] dark:text-[#E59A3C] border border-[#E59A3C]/45 hover:bg-[#E59A3C]/15 whitespace-nowrap cursor-pointer text-center"
+                                    >
+                                      {t.assignToSelected}
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    data-testid={`media-add-${asset.id}`}
+                                    onClick={() => onAddMediaToTimeline(asset)}
+                                    className="w-full py-0.5 px-1 rounded-xs text-[9px] font-medium bg-[#E6E6E6] dark:bg-[#2A2A2A] text-[#222222] dark:text-[#DCDCDC] hover:bg-[#D5D5D5] dark:hover:bg-[#363636] whitespace-nowrap cursor-pointer"
+                                  >
+                                    {t.addToTimeline}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <p className="text-[10px] text-[#707070] dark:text-[#7E7E7E]">
+                  {t.dragToTimelineHint}
+                </p>
+              </div>
+            ) : (
+              /* Dedicated Linked / Nested Projects Sub-Pane */
+              <div
+                data-testid="nested-projects-section"
+                className="rounded border border-[#C6CEDF] dark:border-[#303B54] bg-[#ECEFF6] dark:bg-[#181D29] p-2.5 space-y-2.5"
+              >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Link2 className="w-3.5 h-3.5 text-[#3B5998] dark:text-[#7DA2F0] shrink-0" />
                   <h2 className="text-[11px] font-semibold text-[#1B253A] dark:text-[#DCE6FF] truncate">
                     {t.nestedSectionTitle}
                   </h2>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  data-testid="btn-save-to-library"
-                  title={t.nestedSaveCurrentBtn}
-                  onClick={onSaveCurrentProjectToLibrary}
-                  className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-xs text-[10px] font-semibold bg-[#222222] text-white dark:bg-[#28334D] dark:text-[#DCE6FF] hover:opacity-90 cursor-pointer whitespace-nowrap"
-                >
-                  <Save className="w-3 h-3 shrink-0" />
-                  <span>{locale === 'id' ? 'Simpan' : 'Save'}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="btn-import-nested-rcproj"
-                  title={t.nestedImportRcprojBtn}
-                  onClick={() => nestedProjectInputRef.current?.click()}
-                  className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-xs text-[10px] font-semibold border border-[#B8C4DD] dark:border-[#394869] bg-white dark:bg-[#141822] text-[#1E2B44] dark:text-[#B8CBEF] hover:border-[#E59A3C] cursor-pointer whitespace-nowrap"
-                >
-                  <FolderOpen className="w-3 h-3 shrink-0" />
-                  <span>.rcproj</span>
-                </button>
-              </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="btn-save-to-library"
+                    title={t.nestedSaveCurrentBtn}
+                    onClick={onSaveCurrentProjectToLibrary}
+                    className="flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xs text-[10px] font-semibold bg-[#222222] text-white dark:bg-[#28334D] dark:text-[#DCE6FF] hover:opacity-90 cursor-pointer whitespace-nowrap"
+                  >
+                    <Save className="w-3 h-3 shrink-0" />
+                    <span>{locale === 'id' ? 'Simpan' : 'Save'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="btn-import-nested-rcproj"
+                    title={t.nestedImportRcprojBtn}
+                    onClick={() => nestedProjectInputRef.current?.click()}
+                    className="flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xs text-[10px] font-semibold border border-[#B8C4DD] dark:border-[#394869] bg-white dark:bg-[#141822] text-[#1E2B44] dark:text-[#B8CBEF] hover:border-[#E59A3C] cursor-pointer whitespace-nowrap"
+                  >
+                    <FolderOpen className="w-3 h-3 shrink-0" />
+                    <span>.rcproj</span>
+                  </button>
+                </div>
 
-              {(() => {
-                const linkableProjects = savedProjects.filter(
-                  (p) => !wouldCreateProjectCycle(currentProjectId, p.id, linkedProjectsMap)
-                );
-                if (linkableProjects.length === 0) {
-                  return (
-                    <p className="text-[10px] text-[#5B6780] dark:text-[#8696B8] leading-snug py-1">
-                      {t.nestedEmptyLibrary}
-                    </p>
-                  );
-                }
-                return (
+                {linkableProjects.length === 0 ? (
+                  <p className="text-[10px] text-[#5B6780] dark:text-[#8696B8] leading-snug py-2">
+                    {t.nestedEmptyLibrary}
+                  </p>
+                ) : (
                   <div className="space-y-1.5">
                     {linkableProjects.map((proj) => {
                       const projDur = getProjectContentDuration(proj.clips);
@@ -600,7 +845,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                             );
                             e.dataTransfer.effectAllowed = 'copy';
                           }}
-                          className="rounded-xs border border-[#C6CEDF] dark:border-[#2E3A54] bg-white dark:bg-[#131722] px-2 py-1.5 space-y-1.5 cursor-grab active:cursor-grabbing"
+                          className="rounded-xs border border-[#C6CEDF] dark:border-[#2E3A54] bg-white dark:bg-[#131722] px-2 py-2 space-y-1.5 cursor-grab active:cursor-grabbing"
                         >
                           <div className="flex items-center justify-between gap-1.5">
                             <div className="flex items-center gap-1.5 min-w-0">
@@ -617,168 +862,22 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                             <span className="text-[9px] text-[#6A7690] dark:text-[#7D8FB3] font-mono-tabular">
                               {proj.clips.length} {t.nestedClipsCountLabel}
                             </span>
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                data-testid={`nested-add-${proj.id}`}
-                                onClick={() => onAddNestedProjectToTimeline(proj.id)}
-                                className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-xs text-[10px] font-semibold bg-[#E59A3C] text-[#111111] hover:opacity-90 cursor-pointer"
-                              >
-                                <span>{t.addToTimeline}</span>
-                              </button>
-                            </div>
+                            <button
+                              type="button"
+                              data-testid={`nested-add-${proj.id}`}
+                              onClick={() => onAddNestedProjectToTimeline(proj.id)}
+                              className="flex items-center gap-0.5 px-2 py-0.5 rounded-xs text-[10px] font-semibold bg-[#E59A3C] text-[#111111] hover:opacity-90 cursor-pointer whitespace-nowrap"
+                            >
+                              <span>{t.addToTimeline}</span>
+                            </button>
                           </div>
                         </div>
                       );
                     })}
                   </div>
-                );
-              })()}
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[11px] font-semibold text-[#1A1A1A] dark:text-[#DEDEDE]">
-                {t.mediaHeading}
-              </h2>
-              <button
-                type="button"
-                onClick={() => mediaInputRef.current?.click()}
-                className="flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold bg-[#222222] text-white dark:bg-[#2C2C2C] dark:text-[#EFEFEF] hover:dark:bg-[#383838] cursor-pointer whitespace-nowrap"
-              >
-                <Upload className="w-3 h-3" />
-                <span>{t.importLocalMedia}</span>
-              </button>
-            </div>
-
-            <div className="text-[10px] text-[#707070] dark:text-[#7E7E7E]">
-              {t.dragToTimelineHint}
-            </div>
-
-            <div
-              onDragOver={(e) => {
-                if (e.dataTransfer.types.includes('Files')) e.preventDefault();
-              }}
-              onDrop={(e) => {
-                if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onImportLocalMedia(e.dataTransfer.files);
-                }
-              }}
-              className="min-h-[120px]"
-            >
-            {media.length === 0 ? (
-              <p className="text-xs text-[#777777] py-8 text-center">{t.noMediaEmpty}</p>
-            ) : (
-              <div className="grid grid-cols-2 gap-2">
-                {media.map((asset) => {
-                  const isAudio = asset.kind === 'audio';
-                  const canAssignToSelected =
-                    (isAudio && selectedClip?.type === 'audio') ||
-                    (!isAudio && selectedClip?.type === 'video');
-                  const miniPeaks = asset.waveformPeaks?.slice(0, 32);
-
-                  return (
-                    <div
-                      key={asset.id}
-                      data-testid={`media-asset-${asset.id}`}
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData(
-                          isAudio ? 'application/x-rustcut-audio' : 'application/x-rustcut-media',
-                          asset.id
-                        );
-                        e.dataTransfer.effectAllowed = 'copy';
-                      }}
-                      className="rounded overflow-hidden border border-[#D4D4D4] dark:border-[#2A2A2A] bg-white dark:bg-[#1E1E1E] cursor-grab active:cursor-grabbing"
-                    >
-                      <div
-                        className={`relative aspect-video overflow-hidden ${
-                          isAudio ? 'bg-[#122624]' : 'bg-black'
-                        }`}
-                      >
-                        {asset.kind === 'image' ? (
-                          <img
-                            src={asset.url}
-                            alt={asset.name}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : isAudio ? (
-                          <div className="w-full h-full flex flex-col justify-between p-1.5">
-                            <div className="flex items-center justify-between">
-                              <Music className="w-3.5 h-3.5 text-[#5AC8BA]" />
-                              <span className="text-[8px] font-mono-tabular text-[#8EDCD2]">
-                                {asset.duration.toFixed(0)}s
-                              </span>
-                            </div>
-                            {miniPeaks && miniPeaks.length > 0 && (
-                              <svg
-                                aria-hidden="true"
-                                className="w-full h-7"
-                                viewBox={`0 0 ${miniPeaks.length} 24`}
-                                preserveAspectRatio="none"
-                              >
-                                {miniPeaks.map((p, idx) => {
-                                  const h = Math.max(2, p * 20);
-                                  return (
-                                    <rect
-                                      key={idx}
-                                      x={idx + 0.18}
-                                      y={22 - h}
-                                      width={0.62}
-                                      height={h}
-                                      fill="#4BB8AA"
-                                      opacity={0.85}
-                                    />
-                                  );
-                                })}
-                              </svg>
-                            )}
-                          </div>
-                        ) : (
-                          <video src={asset.url} muted playsInline className="w-full h-full object-cover" />
-                        )}
-                        <span
-                          className={`absolute bottom-1 right-1 text-[9px] font-mono-tabular px-1 rounded-xs ${
-                            isAudio
-                              ? 'text-[#D6FAF5] bg-[#1E5C56]/85'
-                              : 'text-white/90 bg-black/65'
-                          }`}
-                        >
-                          {isAudio ? t.audioBadge : asset.width >= 3840 ? '4K' : 'HD'}
-                        </span>
-                      </div>
-                      <div className="p-1.5 space-y-1">
-                        <div className="text-[10px] font-medium text-[#1E1E1E] dark:text-[#DCDCDC] truncate">
-                          {asset.name}
-                        </div>
-                        <div className="flex items-center gap-1 min-w-0">
-                          <button
-                            type="button"
-                            data-testid={`media-add-${asset.id}`}
-                            onClick={() => onAddMediaToTimeline(asset)}
-                            className="flex-1 min-w-0 py-0.5 px-1 rounded-xs text-[9px] font-medium bg-[#E6E6E6] dark:bg-[#2A2A2A] text-[#222222] dark:text-[#DCDCDC] hover:bg-[#D5D5D5] dark:hover:bg-[#363636] truncate cursor-pointer"
-                          >
-                            {t.addToTimeline}
-                          </button>
-                          {canAssignToSelected && selectedClip && (
-                            <button
-                              type="button"
-                              onClick={() => onReplaceClipMedia(selectedClip.id, asset.id, asset.name)}
-                              className="py-0.5 px-1 rounded-xs text-[9px] font-medium text-[#B96F12] dark:text-[#E59A3C] border border-[#E59A3C]/40 hover:bg-[#E59A3C]/15 shrink-0 whitespace-nowrap cursor-pointer"
-                            >
-                              {t.assignToSelected}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                )}
               </div>
             )}
-            </div>
           </div>
         )}
 
@@ -788,39 +887,6 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
             <h2 className="text-[11px] font-semibold text-[#1A1A1A] dark:text-[#DEDEDE]">
               {t.textHeading}
             </h2>
-
-            {/* Subtitle .srt / .vtt Import & Export Strip */}
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                data-testid="btn-import-subtitle"
-                onClick={() => subtitleInputRef.current?.click()}
-                className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded-xs text-[10px] font-semibold bg-[#222222] text-white dark:bg-[#2A2A2A] dark:text-[#E59A3C] hover:opacity-90 whitespace-nowrap cursor-pointer"
-              >
-                <Upload className="w-3 h-3 shrink-0" />
-                <span>{t.importSubtitleBtn}</span>
-              </button>
-              <button
-                type="button"
-                data-testid="btn-export-srt"
-                onClick={onExportSrt}
-                title={t.exportSrtBtn}
-                className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-xs text-[10px] font-mono-tabular font-medium border border-[#CCCCCC] dark:border-[#2E2E2E] bg-white dark:bg-[#141414] text-[#333333] dark:text-[#CCCCCC] hover:border-[#E59A3C] hover:text-[#111111] dark:hover:text-[#F0F0F0] whitespace-nowrap cursor-pointer"
-              >
-                <Download className="w-2.5 h-2.5" />
-                <span>.srt</span>
-              </button>
-              <button
-                type="button"
-                data-testid="btn-export-vtt"
-                onClick={onExportVtt}
-                title={t.exportVttBtn}
-                className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-xs text-[10px] font-mono-tabular font-medium border border-[#CCCCCC] dark:border-[#2E2E2E] bg-white dark:bg-[#141414] text-[#333333] dark:text-[#CCCCCC] hover:border-[#E59A3C] hover:text-[#111111] dark:hover:text-[#F0F0F0] whitespace-nowrap cursor-pointer"
-              >
-                <Download className="w-2.5 h-2.5" />
-                <span>.vtt</span>
-              </button>
-            </div>
 
             <div className="grid grid-cols-2 gap-1 p-0.5 rounded bg-[#E4E4E4] dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#262626]">
               {(
@@ -846,9 +912,45 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
               ))}
             </div>
 
+            {/* Subtitle .srt / .vtt Import & Export Strip (Contextual: only in Subtitle category) */}
+            {textCategory === 'subtitle' && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  data-testid="btn-import-subtitle"
+                  onClick={() => subtitleInputRef.current?.click()}
+                  className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded-xs text-[10px] font-semibold bg-[#222222] text-white dark:bg-[#2A2A2A] dark:text-[#E59A3C] hover:opacity-90 whitespace-nowrap cursor-pointer"
+                >
+                  <Upload className="w-3 h-3 shrink-0" />
+                  <span>{t.importSubtitleBtn}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="btn-export-srt"
+                  onClick={onExportSrt}
+                  title={t.exportSrtBtn}
+                  className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-xs text-[10px] font-mono-tabular font-medium border border-[#CCCCCC] dark:border-[#2E2E2E] bg-white dark:bg-[#141414] text-[#333333] dark:text-[#CCCCCC] hover:border-[#E59A3C] hover:text-[#111111] dark:hover:text-[#F0F0F0] whitespace-nowrap cursor-pointer"
+                >
+                  <Download className="w-2.5 h-2.5" />
+                  <span>.srt</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="btn-export-vtt"
+                  onClick={onExportVtt}
+                  title={t.exportVttBtn}
+                  className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-xs text-[10px] font-mono-tabular font-medium border border-[#CCCCCC] dark:border-[#2E2E2E] bg-white dark:bg-[#141414] text-[#333333] dark:text-[#CCCCCC] hover:border-[#E59A3C] hover:text-[#111111] dark:hover:text-[#F0F0F0] whitespace-nowrap cursor-pointer"
+                >
+                  <Download className="w-2.5 h-2.5" />
+                  <span>.vtt</span>
+                </button>
+              </div>
+            )}
+
             <div className="space-y-2">
               {filteredTextPresets.map((preset) => {
                 const label = locale === 'id' ? preset.nameId : preset.nameEn;
+                const isTextClipSelected = selectedClip?.type === 'text';
                 return (
                   <div
                     key={preset.id}
@@ -859,7 +961,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                     }}
                     className="rounded border border-[#D4D4D4] dark:border-[#2A2A2A] bg-white dark:bg-[#1D1D1D] overflow-hidden cursor-grab active:cursor-grabbing"
                   >
-                    <div className="h-14 bg-[#101010] flex flex-col items-center justify-center px-2.5 text-center overflow-hidden">
+                    <div className="h-12 bg-[#101010] flex flex-col items-center justify-center px-2.5 text-center overflow-hidden">
                       <span
                         className="text-[11px] font-bold truncate max-w-full px-1.5 py-0.5 rounded-xs"
                         style={{
@@ -879,28 +981,42 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="px-2 py-1.5 flex items-center justify-between gap-1.5">
-                      <span className="text-[11px] font-medium text-[#222222] dark:text-[#DDDDDD] truncate">
-                        {label}
-                      </span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onAddTextPreset(preset)}
-                          className="px-2 py-0.5 rounded-xs text-[10px] font-semibold bg-[#E5E5E5] dark:bg-[#2C2C2C] text-[#1A1A1A] dark:text-[#EAEAEA] hover:bg-[#D4D4D4] dark:hover:bg-[#3A3A3A] whitespace-nowrap cursor-pointer"
+                    <div className="px-2 py-1.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span
+                          title={label}
+                          className="text-[11px] font-medium text-[#222222] dark:text-[#DDDDDD] truncate"
                         >
-                          {t.addTextAtPlayhead}
-                        </button>
-                        {selectedClip?.type === 'text' && (
+                          {label}
+                        </span>
+                        {!isTextClipSelected && (
                           <button
                             type="button"
-                            onClick={() => onApplyTextPresetToSelected(preset)}
-                            className="px-2 py-0.5 rounded-xs text-[10px] font-medium text-[#B96F12] dark:text-[#E59A3C] border border-[#E59A3C]/40 hover:bg-[#E59A3C]/15 whitespace-nowrap cursor-pointer"
+                            onClick={() => onAddTextPreset(preset)}
+                            className="px-2 py-0.5 rounded-xs text-[10px] font-semibold bg-[#E5E5E5] dark:bg-[#2C2C2C] text-[#1A1A1A] dark:text-[#EAEAEA] hover:bg-[#D4D4D4] dark:hover:bg-[#3A3A3A] whitespace-nowrap shrink-0 cursor-pointer"
                           >
-                            {t.applyStyleToSelected}
+                            {t.addTextAtPlayhead}
                           </button>
                         )}
                       </div>
+                      {isTextClipSelected && (
+                        <div className="grid grid-cols-2 gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onAddTextPreset(preset)}
+                            className="py-1 px-1.5 rounded-xs text-[10px] font-semibold bg-[#E5E5E5] dark:bg-[#2C2C2C] text-[#1A1A1A] dark:text-[#EAEAEA] hover:bg-[#D4D4D4] dark:hover:bg-[#3A3A3A] whitespace-nowrap cursor-pointer"
+                          >
+                            {t.addTextAtPlayhead}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onApplyTextPresetToSelected(preset)}
+                            className="py-1 px-1.5 rounded-xs text-[10px] font-semibold text-[#B96F12] dark:text-[#E59A3C] border border-[#E59A3C]/45 hover:bg-[#E59A3C]/15 whitespace-nowrap cursor-pointer"
+                          >
+                            {t.applyStyleToSelected}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -916,90 +1032,62 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
               <h2 className="text-[11px] font-semibold text-[#1A1A1A] dark:text-[#DEDEDE]">
                 {t.transitionsHeading}
               </h2>
-              <span className="text-[10px] text-[#707070] dark:text-[#848484] truncate max-w-[120px]">
-                {selectedClip ? selectedClip.name : t.noClipSelectedForTransition}
+              <span className="text-[10px] text-[#707070] dark:text-[#848484] truncate max-w-[125px]">
+                {canApplyVisualAction && selectedClip
+                  ? selectedClip.name
+                  : t.noClipSelectedForTransition}
               </span>
             </div>
 
-            <div className="space-y-1">
-              {TRANSITION_PRESETS.map((tr) => (
-                <div
-                  key={tr.id}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('application/x-rustcut-transition', tr.id);
-                    e.dataTransfer.effectAllowed = 'copy';
-                  }}
-                  className="px-2 py-1.5 rounded bg-[#EAEAEA] dark:bg-[#202020] border border-[#D8D8D8] dark:border-[#2B2B2B] flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing"
-                >
-                  <span className="text-[11px] font-medium text-[#1E1E1E] dark:text-[#E0E0E0] truncate">
-                    {locale === 'id' ? tr.nameId : tr.nameEn}
-                  </span>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      disabled={!selectedClip}
-                      onClick={() => onApplyTransition('in', tr.id)}
-                      className={`px-2 py-0.5 rounded-xs text-[10px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                        selectedClip?.transitionIn === tr.id
-                          ? 'bg-[#222222] text-white dark:bg-[#E59A3C] dark:text-[#111111]'
-                          : 'bg-white dark:bg-[#161616] border border-[#CCCCCC] dark:border-[#323232] text-[#444444] dark:text-[#BBBBBB] disabled:opacity-35'
-                      }`}
-                    >
-                      {t.applyAsIn}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!selectedClip}
-                      onClick={() => onApplyTransition('out', tr.id)}
-                      className={`px-2 py-0.5 rounded-xs text-[10px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                        selectedClip?.transitionOut === tr.id
-                          ? 'bg-[#222222] text-white dark:bg-[#E59A3C] dark:text-[#111111]'
-                          : 'bg-white dark:bg-[#161616] border border-[#CCCCCC] dark:border-[#323232] text-[#444444] dark:text-[#BBBBBB] disabled:opacity-35'
-                      }`}
-                    >
-                      {t.applyAsOut}
-                    </button>
-                  </div>
-                </div>
-              ))}
+            {isAudioClipSelected && (
+              <p
+                data-testid="transitions-audio-guard"
+                className="text-[10px] leading-snug px-2 py-1.5 rounded-xs bg-[#EAEAEA] dark:bg-[#1E1E1E] border border-[#D4D4D4] dark:border-[#2C2C2C] text-[#606060] dark:text-[#969696]"
+              >
+                {t.visualOnlyTransitionHint}
+              </p>
+            )}
 
-              {transitionPlugins.map((plug) => {
-                const pid: TransitionType = `plugin:${plug.id}`;
+            <div className="space-y-1">
+              {TRANSITION_PRESETS.map((tr) => {
+                const trName = locale === 'id' ? tr.nameId : tr.nameEn;
                 return (
                   <div
-                    key={plug.id}
+                    key={tr.id}
                     draggable
                     onDragStart={(e) => {
-                      e.dataTransfer.setData('application/x-rustcut-transition', pid);
+                      e.dataTransfer.setData('application/x-rustcut-transition', tr.id);
                       e.dataTransfer.effectAllowed = 'copy';
                     }}
-                    className="px-2 py-1.5 rounded bg-[#E59A3C]/10 border border-[#E59A3C]/35 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing"
+                    className="px-2 py-1.5 rounded bg-[#EAEAEA] dark:bg-[#202020] border border-[#D8D8D8] dark:border-[#2B2B2B] flex items-center justify-between gap-1.5 cursor-grab active:cursor-grabbing"
                   >
-                    <span className="text-[11px] font-medium text-[#1E1E1E] dark:text-[#F0D5B0] truncate">
-                      {plug.name}
+                    <span
+                      title={trName}
+                      className="text-[11px] font-medium text-[#1E1E1E] dark:text-[#E0E0E0] truncate min-w-0"
+                    >
+                      {trName}
                     </span>
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        disabled={!selectedClip}
-                        onClick={() => onApplyTransition('in', pid)}
-                        className={`px-2 py-0.5 rounded-xs text-[10px] font-medium cursor-pointer ${
-                          selectedClip?.transitionIn === pid
-                            ? 'bg-[#E59A3C] text-[#111111]'
-                            : 'bg-white dark:bg-[#161616] text-[#444444] dark:text-[#CCCCCC] disabled:opacity-35'
+                        disabled={!canApplyVisualAction}
+                        onClick={() => onApplyTransition('in', tr.id)}
+                        className={`px-1.5 py-0.5 rounded-xs text-[10px] font-medium transition-colors whitespace-nowrap cursor-pointer disabled:cursor-not-allowed ${
+                          canApplyVisualAction && selectedClip?.transitionIn === tr.id
+                            ? 'bg-[#222222] text-white dark:bg-[#E59A3C] dark:text-[#111111]'
+                            : 'bg-white dark:bg-[#161616] border border-[#CCCCCC] dark:border-[#323232] text-[#444444] dark:text-[#BBBBBB] disabled:opacity-35'
                         }`}
                       >
                         {t.applyAsIn}
                       </button>
                       <button
                         type="button"
-                        disabled={!selectedClip}
-                        onClick={() => onApplyTransition('out', pid)}
-                        className={`px-2 py-0.5 rounded-xs text-[10px] font-medium cursor-pointer ${
-                          selectedClip?.transitionOut === pid
-                            ? 'bg-[#E59A3C] text-[#111111]'
-                            : 'bg-white dark:bg-[#161616] text-[#444444] dark:text-[#CCCCCC] disabled:opacity-35'
+                        disabled={!canApplyVisualAction}
+                        onClick={() => onApplyTransition('out', tr.id)}
+                        className={`px-1.5 py-0.5 rounded-xs text-[10px] font-medium transition-colors whitespace-nowrap cursor-pointer disabled:cursor-not-allowed ${
+                          canApplyVisualAction && selectedClip?.transitionOut === tr.id
+                            ? 'bg-[#222222] text-white dark:bg-[#E59A3C] dark:text-[#111111]'
+                            : 'bg-white dark:bg-[#161616] border border-[#CCCCCC] dark:border-[#323232] text-[#444444] dark:text-[#BBBBBB] disabled:opacity-35'
                         }`}
                       >
                         {t.applyAsOut}
@@ -1008,6 +1096,61 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                   </div>
                 );
               })}
+
+              {transitionPlugins.length > 0 && (
+                <div className="pt-2 space-y-1">
+                  <div className="text-[10px] font-semibold text-[#777777] dark:text-[#8A8A8A]">
+                    {t.pluginTransitionsLabel}
+                  </div>
+                  {transitionPlugins.map((plug) => {
+                    const pid: TransitionType = `plugin:${plug.id}`;
+                    return (
+                      <div
+                        key={plug.id}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('application/x-rustcut-transition', pid);
+                          e.dataTransfer.effectAllowed = 'copy';
+                        }}
+                        className="px-2 py-1.5 rounded bg-[#E59A3C]/10 border border-[#E59A3C]/35 flex items-center justify-between gap-1.5 cursor-grab active:cursor-grabbing"
+                      >
+                        <span
+                          title={plug.name}
+                          className="text-[11px] font-medium text-[#1E1E1E] dark:text-[#F0D5B0] truncate min-w-0"
+                        >
+                          {plug.name}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={!canApplyVisualAction}
+                            onClick={() => onApplyTransition('in', pid)}
+                            className={`px-1.5 py-0.5 rounded-xs text-[10px] font-medium cursor-pointer disabled:cursor-not-allowed ${
+                              canApplyVisualAction && selectedClip?.transitionIn === pid
+                                ? 'bg-[#E59A3C] text-[#111111]'
+                                : 'bg-white dark:bg-[#161616] text-[#444444] dark:text-[#CCCCCC] disabled:opacity-35'
+                            }`}
+                          >
+                            {t.applyAsIn}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canApplyVisualAction}
+                            onClick={() => onApplyTransition('out', pid)}
+                            className={`px-1.5 py-0.5 rounded-xs text-[10px] font-medium cursor-pointer disabled:cursor-not-allowed ${
+                              canApplyVisualAction && selectedClip?.transitionOut === pid
+                                ? 'bg-[#E59A3C] text-[#111111]'
+                                : 'bg-white dark:bg-[#161616] text-[#444444] dark:text-[#CCCCCC] disabled:opacity-35'
+                            }`}
+                          >
+                            {t.applyAsOut}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1028,33 +1171,48 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5">
-              {activeColorClip && (
+            {activeColorClip && (
+              isColorLayerSelected ? (
+                <div
+                  data-testid="color-layer-active-status"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xs border border-[#E59A3C]/40 bg-[#E59A3C]/10 text-[10px] font-medium text-[#9C5C0E] dark:text-[#E59A3C]"
+                >
+                  <Check className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{t.colorLayerActiveHint}</span>
+                </div>
+              ) : (
                 <button
                   type="button"
+                  data-testid="btn-select-color-layer"
                   onClick={() => onSelectClip(activeColorClip.id)}
-                  className="col-span-2 py-1.5 px-2 rounded text-[11px] font-semibold bg-[#E59A3C] text-[#111111] hover:opacity-90 cursor-pointer"
+                  className="w-full py-1.5 px-2 rounded-xs text-[11px] font-semibold bg-[#E59A3C] text-[#111111] hover:opacity-90 cursor-pointer"
                 >
                   {t.selectColorLayer}
                 </button>
-              )}
+              )
+            )}
+
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => lutInputRef.current?.click()}
-                className="py-1 px-2 rounded text-[10px] font-medium bg-[#E4E4E4] dark:bg-[#242424] text-[#222222] dark:text-[#DCDCDC] hover:dark:bg-[#303030] whitespace-nowrap cursor-pointer"
+                className="flex-1 inline-flex items-center justify-center gap-1 py-1 px-2 rounded-xs text-[10px] font-medium bg-[#E4E4E4] dark:bg-[#242424] text-[#222222] dark:text-[#DCDCDC] hover:dark:bg-[#303030] whitespace-nowrap cursor-pointer"
               >
-                {t.importCubeLut}
+                <Upload className="w-3 h-3 shrink-0" />
+                <span>{t.importCubeLut}</span>
               </button>
               <button
                 type="button"
                 onClick={handleDownloadSampleCube}
-                className="py-1 px-2 rounded text-[10px] font-medium border border-[#CCCCCC] dark:border-[#2E2E2E] text-[#444444] dark:text-[#B5B5B5] whitespace-nowrap cursor-pointer"
+                aria-label={t.downloadSampleCube}
+                title={t.downloadSampleCube}
+                className="p-1.5 rounded-xs border border-[#CCCCCC] dark:border-[#2E2E2E] text-[#555555] dark:text-[#B5B5B5] hover:border-[#E59A3C] hover:text-[#111111] dark:hover:text-[#F0F0F0] shrink-0 cursor-pointer"
               >
-                {t.downloadSampleCube}
+                <Download className="w-3 h-3" />
               </button>
             </div>
 
-            <div className="space-y-1.5 pt-1">
+            <div className="space-y-1.5 pt-0.5">
               {BUILTIN_LUTS.map((lut) => {
                 const isSelected = activeColorClip?.colorGrade?.lutId === lut.id;
                 return (
@@ -1104,6 +1262,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                   type="button"
                   onClick={() => pluginInputRef.current?.click()}
                   title={t.importPluginFile}
+                  aria-label={t.importPluginFile}
                   className="p-1 rounded border border-[#CCCCCC] dark:border-[#2E2E2E] text-[#444444] dark:text-[#BBBBBB] hover:dark:text-[#F0F0F0] cursor-pointer"
                 >
                   <FolderOpen className="w-3 h-3" />
@@ -1119,10 +1278,20 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
               </div>
             </div>
 
+            {isAudioClipSelected && (
+              <p
+                data-testid="plugins-audio-guard"
+                className="text-[10px] leading-snug px-2 py-1.5 rounded-xs bg-[#EAEAEA] dark:bg-[#1E1E1E] border border-[#D4D4D4] dark:border-[#2C2C2C] text-[#606060] dark:text-[#969696]"
+              >
+                {t.pluginVisualOnlyHint}
+              </p>
+            )}
+
             <div className="space-y-1.5">
               {plugins.map((plug) => {
                 const isAppliedOnClip =
-                  selectedClip?.activePluginIds.includes(plug.id) ?? false;
+                  canApplyVisualAction && (selectedClip?.activePluginIds.includes(plug.id) ?? false);
+                const transitionPid: TransitionType = `plugin:${plug.id}`;
                 return (
                   <div
                     key={plug.id}
@@ -1130,19 +1299,22 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                     onDragStart={(e) => {
                       if (!plug.enabled) return;
                       if (plug.category === 'transition') {
-                        e.dataTransfer.setData('application/x-rustcut-transition', `plugin:${plug.id}`);
+                        e.dataTransfer.setData('application/x-rustcut-transition', transitionPid);
                       } else {
                         e.dataTransfer.setData('application/x-rustcut-plugin', plug.id);
                       }
                       e.dataTransfer.effectAllowed = 'copy';
                     }}
                     className={`p-2 rounded border border-[#D4D4D4] dark:border-[#2A2A2A] bg-white dark:bg-[#1D1D1D] space-y-1.5 ${
-                      plug.enabled ? 'cursor-grab active:cursor-grabbing' : ''
+                      plug.enabled ? 'cursor-grab active:cursor-grabbing' : 'opacity-70'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="text-[11px] font-semibold text-[#1A1A1A] dark:text-[#E8E8E8] truncate">
+                        <div
+                          title={plug.name}
+                          className="text-[11px] font-semibold text-[#1A1A1A] dark:text-[#E8E8E8] truncate"
+                        >
                           {plug.name}
                         </div>
                         <div className="text-[9px] font-mono-tabular text-[#777777] dark:text-[#868686] truncate">
@@ -1162,13 +1334,40 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      {plug.category !== 'transition' && (
+                    <div className="flex items-center gap-1">
+                      {plug.category === 'transition' ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={!canApplyVisualAction || !plug.enabled}
+                            onClick={() => onApplyTransition('in', transitionPid)}
+                            className={`flex-1 py-0.5 px-1.5 rounded-xs text-[10px] font-medium cursor-pointer disabled:cursor-not-allowed whitespace-nowrap ${
+                              canApplyVisualAction && selectedClip?.transitionIn === transitionPid
+                                ? 'bg-[#E59A3C] text-[#111111]'
+                                : 'bg-[#E6E6E6] dark:bg-[#2A2A2A] text-[#222222] dark:text-[#DDDDDD] disabled:opacity-35'
+                            }`}
+                          >
+                            {t.applyAsIn}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canApplyVisualAction || !plug.enabled}
+                            onClick={() => onApplyTransition('out', transitionPid)}
+                            className={`flex-1 py-0.5 px-1.5 rounded-xs text-[10px] font-medium cursor-pointer disabled:cursor-not-allowed whitespace-nowrap ${
+                              canApplyVisualAction && selectedClip?.transitionOut === transitionPid
+                                ? 'bg-[#E59A3C] text-[#111111]'
+                                : 'bg-[#E6E6E6] dark:bg-[#2A2A2A] text-[#222222] dark:text-[#DDDDDD] disabled:opacity-35'
+                            }`}
+                          >
+                            {t.applyAsOut}
+                          </button>
+                        </>
+                      ) : (
                         <button
                           type="button"
-                          disabled={!selectedClip || !plug.enabled}
+                          disabled={!canApplyVisualAction || !plug.enabled}
                           onClick={() => onTogglePluginOnSelectedClip(plug.id)}
-                          className={`flex-1 py-0.5 px-2 rounded-xs text-[10px] font-medium cursor-pointer whitespace-nowrap ${
+                          className={`flex-1 py-0.5 px-2 rounded-xs text-[10px] font-medium cursor-pointer disabled:cursor-not-allowed whitespace-nowrap ${
                             isAppliedOnClip
                               ? 'bg-[#E59A3C] text-[#111111]'
                               : 'bg-[#E6E6E6] dark:bg-[#2A2A2A] text-[#222222] dark:text-[#DDDDDD] disabled:opacity-35'
@@ -1180,9 +1379,11 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => onDownloadPlugin(plug)}
-                        className="py-0.5 px-2 rounded-xs text-[10px] font-medium border border-[#CCCCCC] dark:border-[#323232] text-[#555555] dark:text-[#B5B5B5] whitespace-nowrap cursor-pointer"
+                        aria-label={`${t.downloadPluginFile} ${plug.name}`}
+                        title={t.downloadPluginFile}
+                        className="p-1 rounded-xs border border-[#CCCCCC] dark:border-[#323232] text-[#555555] dark:text-[#B5B5B5] hover:border-[#E59A3C] hover:text-[#111111] dark:hover:text-[#F0F0F0] shrink-0 cursor-pointer"
                       >
-                        {t.downloadPluginFile}
+                        <Download className="w-3 h-3" />
                       </button>
                     </div>
                   </div>

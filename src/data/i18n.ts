@@ -74,6 +74,7 @@ export interface Translations {
   nonTemplateHint: string;
   slotStatusDefault: string;
   slotStatusReplaced: string;
+  slotResetToDefault: string;
   slotDropHint: string;
   confirmApplyTemplateTitle: string;
   confirmApplyTemplateDesc: string;
@@ -82,10 +83,16 @@ export interface Translations {
 
   // Media tab
   mediaHeading: string;
+  mediaSubtabAssets: string;
+  mediaSubtabLinked: string;
+  mediaFilterAll: string;
+  mediaFilterVideo: string;
+  mediaFilterAudio: string;
   importLocalMedia: string;
   addToTimeline: string;
   assignToSelected: string;
   noMediaEmpty: string;
+  noMediaInFilter: string;
   dragToTimelineHint: string;
 
   // Text presets tab
@@ -102,11 +109,14 @@ export interface Translations {
   applyAsIn: string;
   applyAsOut: string;
   noClipSelectedForTransition: string;
+  visualOnlyTransitionHint: string;
+  pluginTransitionsLabel: string;
 
   // Color & LUT tab
   colorHeading: string;
   addColorLayer: string;
   selectColorLayer: string;
+  colorLayerActiveHint: string;
   importCubeLut: string;
   downloadSampleCube: string;
   lutLoadedNotice: string;
@@ -125,6 +135,7 @@ export interface Translations {
   removeFromClip: string;
   pluginEnabled: string;
   pluginDisabled: string;
+  pluginVisualOnlyHint: string;
 
   // Preview monitor
   proxyQuarter: string;
@@ -256,6 +267,7 @@ export interface Translations {
   resetTransform: string;
   startTime: string;
   duration: string;
+  endTime: string;
   speed: string;
   transitionIn: string;
   transitionOut: string;
@@ -264,6 +276,7 @@ export interface Translations {
   secondaryText: string;
   metaText: string;
   fontSize: string;
+  textAlignLabel: string;
   textColor: string;
   accentColor: string;
   bgColor: string;
@@ -282,7 +295,19 @@ export interface Translations {
   vignette: string;
   resetColor: string;
   kenBurnsToggle: string;
+  kenBurnsStart: string;
+  kenBurnsEnd: string;
+  kenBurnsPanX: string;
+  kenBurnsPanY: string;
   replaceVideoSource: string;
+  activePluginsSection: string;
+  noActivePluginsHint: string;
+  clipTagsSection: string;
+  projectSummaryTitle: string;
+  projectSummaryDuration: string;
+  projectSummaryClips: string;
+  projectSummaryTracks: string;
+  projectSummaryLut: string;
   audioSection: string;
   audioSource: string;
   importLocalAudio: string;
@@ -293,6 +318,7 @@ export interface Translations {
   audioFadeOut: string;
   audioDucking: string;
   audioDuckingHint: string;
+  audioDuckingSourceNote: string;
   resetAudio: string;
   audioPanCenter: string;
   blendModeLabel: string;
@@ -420,6 +446,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     nonTemplateHint: 'Proyek ini tidak terikat ke slot template. Pilih template dari galeri atau simpan susunan saat ini sebagai .rctpl.',
     slotStatusDefault: 'Bawaan',
     slotStatusReplaced: 'Terganti',
+    slotResetToDefault: 'Kembalikan ke media bawaan template',
     slotDropHint: 'Klik slot untuk lompat ke klip · seret media untuk mengganti.',
     confirmApplyTemplateTitle: 'Ganti timeline dengan template',
     confirmApplyTemplateDesc: 'Seluruh klip dan susunan pada timeline saat ini akan diganti oleh template pilihan Anda.',
@@ -427,11 +454,17 @@ export const DICTIONARY: Record<Locale, Translations> = {
     cancelBtn: 'Batal',
 
     mediaHeading: 'Media',
-    importLocalMedia: 'Impor Media',
+    mediaSubtabAssets: 'Media',
+    mediaSubtabLinked: 'Proyek Tertaut',
+    mediaFilterAll: 'Semua',
+    mediaFilterVideo: 'Video',
+    mediaFilterAudio: 'Audio',
+    importLocalMedia: 'Impor',
     addToTimeline: '+ Timeline',
     assignToSelected: 'Ke Slot',
     noMediaEmpty: 'Belum ada media.',
-    dragToTimelineHint: 'Seret media langsung ke klip atau slot.',
+    noMediaInFilter: 'Tidak ada berkas pada kategori ini.',
+    dragToTimelineHint: 'Seret media langsung ke timeline atau slot.',
 
     textHeading: 'Preset Teks',
     textSubtitleCat: 'Subtitle',
@@ -439,18 +472,21 @@ export const DICTIONARY: Record<Locale, Translations> = {
     textLowerThirdCat: 'Lower Third',
     textPromoCat: 'Promosi',
     addTextAtPlayhead: '+ Tambah',
-    applyStyleToSelected: 'Terapkan',
+    applyStyleToSelected: 'Terapkan Gaya',
 
     transitionsHeading: 'Transisi',
     applyAsIn: 'Masuk',
     applyAsOut: 'Keluar',
-    noClipSelectedForTransition: 'Pilih klip di timeline terlebih dahulu.',
+    noClipSelectedForTransition: 'Pilih klip visual dulu',
+    visualOnlyTransitionHint: 'Transisi visual hanya berlaku untuk klip video, teks, atau warna. Gunakan Fade In/Out di Inspektor Audio.',
+    pluginTransitionsLabel: 'Plug-in Transisi (.rcplug)',
 
     colorHeading: 'Color & LUT (Layer C1)',
-    addColorLayer: '+ Layer Warna',
+    addColorLayer: '+ Layer',
     selectColorLayer: 'Pilih Layer C1',
+    colorLayerActiveHint: 'Layer C1 aktif di Inspektor →',
     importCubeLut: 'Impor .cube',
-    downloadSampleCube: 'Contoh .cube',
+    downloadSampleCube: 'Unduh Contoh .cube',
     lutLoadedNotice: 'LUT 3D .cube diterapkan',
     colorWheelsTitle: 'Color Wheels',
     wheelShadows: 'Lift',
@@ -461,11 +497,12 @@ export const DICTIONARY: Record<Locale, Translations> = {
     pluginsHeading: 'Plug-in (.rcplug)',
     importPluginFile: 'Impor .rcplug',
     createPlugin: '+ Buat',
-    downloadPluginFile: 'Ekspor',
+    downloadPluginFile: 'Unduh berkas .rcplug',
     applyToClip: 'Terapkan',
     removeFromClip: 'Lepas',
     pluginEnabled: 'Aktif',
     pluginDisabled: 'Mati',
+    pluginVisualOnlyHint: 'Efek plug-in visual hanya dapat dipasang pada klip video, teks, atau warna.',
 
     proxyQuarter: '1/4',
     proxyHalf: '1/2',
@@ -593,6 +630,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     resetTransform: 'Reset',
     startTime: 'Mulai',
     duration: 'Durasi',
+    endTime: 'Selesai',
     speed: 'Kecepatan',
     transitionIn: 'Masuk',
     transitionOut: 'Keluar',
@@ -601,10 +639,11 @@ export const DICTIONARY: Record<Locale, Translations> = {
     secondaryText: 'Subjudul',
     metaText: 'Header Liturgi / Info',
     fontSize: 'Ukuran',
+    textAlignLabel: 'Rata',
     textColor: 'Teks',
     accentColor: 'Aksen',
     bgColor: 'Latar',
-    bgOpacity: 'Opasitas Latar',
+    bgOpacity: 'Op. Latar',
     animIn: 'Animasi Masuk',
     animOut: 'Animasi Keluar',
     lutPreset: 'LUT 3D',
@@ -619,7 +658,19 @@ export const DICTIONARY: Record<Locale, Translations> = {
     vignette: 'Vignette',
     resetColor: 'Reset',
     kenBurnsToggle: 'Gerak Kamera (Ken Burns)',
+    kenBurnsStart: 'Zoom Awal',
+    kenBurnsEnd: 'Zoom Akhir',
+    kenBurnsPanX: 'Geser X',
+    kenBurnsPanY: 'Geser Y',
     replaceVideoSource: 'Sumber Media Slot',
+    activePluginsSection: 'Efek Plug-in Aktif',
+    noActivePluginsHint: 'Belum ada plug-in terpasang pada klip ini.',
+    clipTagsSection: 'Tag & Catatan Klip',
+    projectSummaryTitle: 'Ringkasan Proyek',
+    projectSummaryDuration: 'Total Durasi',
+    projectSummaryClips: 'Jumlah Klip',
+    projectSummaryTracks: 'Jumlah Track',
+    projectSummaryLut: 'LUT Aktif',
     audioSection: 'Audio & Mixing',
     audioSource: 'Sumber Audio',
     importLocalAudio: 'Unggah Audio (.mp3/.wav)',
@@ -630,6 +681,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     audioFadeOut: 'Fade Out',
     audioDucking: 'Auto-Ducking (A1)',
     audioDuckingHint: 'Otomatis meredam musik latar ketika klip suara di A1 aktif.',
+    audioDuckingSourceNote: 'Track A1 menjadi pemicu otomatis untuk meredam musik latar di A2+.',
     resetAudio: 'Reset Audio',
     audioPanCenter: 'Tengah',
     blendModeLabel: 'Mode Campuran',
@@ -753,6 +805,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     nonTemplateHint: 'This project is not bound to template slots. Browse templates or save your current edit as a reusable .rctpl.',
     slotStatusDefault: 'Default',
     slotStatusReplaced: 'Replaced',
+    slotResetToDefault: 'Restore template default footage',
     slotDropHint: 'Click a slot to jump to it · drop media to replace.',
     confirmApplyTemplateTitle: 'Replace timeline with template',
     confirmApplyTemplateDesc: 'All clips and layers in the current timeline will be replaced by the selected template.',
@@ -760,10 +813,16 @@ export const DICTIONARY: Record<Locale, Translations> = {
     cancelBtn: 'Cancel',
 
     mediaHeading: 'Media',
-    importLocalMedia: 'Import Media',
+    mediaSubtabAssets: 'Media',
+    mediaSubtabLinked: 'Linked Projects',
+    mediaFilterAll: 'All',
+    mediaFilterVideo: 'Video',
+    mediaFilterAudio: 'Audio',
+    importLocalMedia: 'Import',
     addToTimeline: '+ Timeline',
     assignToSelected: 'To Slot',
     noMediaEmpty: 'No media imported.',
+    noMediaInFilter: 'No files in this category.',
     dragToTimelineHint: 'Drag media onto any clip or slot.',
 
     textHeading: 'Text Presets',
@@ -772,18 +831,21 @@ export const DICTIONARY: Record<Locale, Translations> = {
     textLowerThirdCat: 'Lower 3rd',
     textPromoCat: 'Promo',
     addTextAtPlayhead: '+ Add',
-    applyStyleToSelected: 'Apply',
+    applyStyleToSelected: 'Apply Style',
 
     transitionsHeading: 'Transitions',
     applyAsIn: 'In',
     applyAsOut: 'Out',
-    noClipSelectedForTransition: 'Select a clip on the timeline first.',
+    noClipSelectedForTransition: 'Select a visual clip first',
+    visualOnlyTransitionHint: 'Visual transitions apply to video, text, or color clips. Use Fade In/Out in the Audio Inspector.',
+    pluginTransitionsLabel: 'Transition Plugins (.rcplug)',
 
     colorHeading: 'Color & LUT (Layer C1)',
-    addColorLayer: '+ Color Layer',
+    addColorLayer: '+ Layer',
     selectColorLayer: 'Select Layer C1',
+    colorLayerActiveHint: 'Layer C1 active in Inspector →',
     importCubeLut: 'Import .cube',
-    downloadSampleCube: 'Sample .cube',
+    downloadSampleCube: 'Download sample .cube',
     lutLoadedNotice: '3D .cube LUT applied',
     colorWheelsTitle: 'Color Wheels',
     wheelShadows: 'Lift',
@@ -794,11 +856,12 @@ export const DICTIONARY: Record<Locale, Translations> = {
     pluginsHeading: 'Plugins (.rcplug)',
     importPluginFile: 'Import .rcplug',
     createPlugin: '+ New',
-    downloadPluginFile: 'Export',
+    downloadPluginFile: 'Download .rcplug file',
     applyToClip: 'Apply',
     removeFromClip: 'Remove',
     pluginEnabled: 'On',
     pluginDisabled: 'Off',
+    pluginVisualOnlyHint: 'Visual effect plugins can only be applied to video, text, or color clips.',
 
     proxyQuarter: '1/4',
     proxyHalf: '1/2',
@@ -926,6 +989,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     resetTransform: 'Reset',
     startTime: 'Start',
     duration: 'Duration',
+    endTime: 'End',
     speed: 'Speed',
     transitionIn: 'In',
     transitionOut: 'Out',
@@ -934,10 +998,11 @@ export const DICTIONARY: Record<Locale, Translations> = {
     secondaryText: 'Secondary',
     metaText: 'Liturgical Header / Meta',
     fontSize: 'Size',
+    textAlignLabel: 'Align',
     textColor: 'Text',
     accentColor: 'Accent',
     bgColor: 'Fill',
-    bgOpacity: 'Fill Opacity',
+    bgOpacity: 'Fill Op.',
     animIn: 'In Anim',
     animOut: 'Out Anim',
     lutPreset: '3D LUT',
@@ -952,7 +1017,19 @@ export const DICTIONARY: Record<Locale, Translations> = {
     vignette: 'Vignette',
     resetColor: 'Reset',
     kenBurnsToggle: 'Camera Motion (Ken Burns)',
+    kenBurnsStart: 'Start Zoom',
+    kenBurnsEnd: 'End Zoom',
+    kenBurnsPanX: 'Pan X',
+    kenBurnsPanY: 'Pan Y',
     replaceVideoSource: 'Slot Video Source',
+    activePluginsSection: 'Active Plugins',
+    noActivePluginsHint: 'No plugins attached to this clip.',
+    clipTagsSection: 'Clip Tags & Notes',
+    projectSummaryTitle: 'Project Summary',
+    projectSummaryDuration: 'Total Duration',
+    projectSummaryClips: 'Total Clips',
+    projectSummaryTracks: 'Total Tracks',
+    projectSummaryLut: 'Active LUT',
     audioSection: 'Audio & Mixing',
     audioSource: 'Audio Source',
     importLocalAudio: 'Upload Audio (.mp3/.wav)',
@@ -963,6 +1040,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     audioFadeOut: 'Fade Out',
     audioDucking: 'Auto-Ducking (A1)',
     audioDuckingHint: 'Automatically lowers music gain whenever an A1 voice clip is active.',
+    audioDuckingSourceNote: 'Track A1 acts as the voice trigger that auto-ducks music on A2+.',
     resetAudio: 'Reset Audio',
     audioPanCenter: 'Center',
     blendModeLabel: 'Blend Mode',

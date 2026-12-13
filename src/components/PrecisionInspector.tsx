@@ -1,10 +1,15 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Diamond,
   Link2,
   Lock,
+  Puzzle,
   RefreshCw,
   RotateCcw,
   Settings,
@@ -12,6 +17,7 @@ import {
   Upload,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import type {
   AudioClipConfig,
@@ -33,10 +39,11 @@ import type { Translations } from '../data/i18n';
 import {
   DEFAULT_COLOR_GRADE,
   DEFAULT_TRANSFORM,
+  RESOLUTION_PRESETS,
   TRANSITION_PRESETS,
 } from '../data/presets';
 import { BUILTIN_LUTS } from '../engine/lutParser';
-import { clamp, roundPrecision } from '../engine/timecode';
+import { clamp, formatTimecode, roundPrecision } from '../engine/timecode';
 import { computeWheelNumericStep } from '../engine/shortcuts';
 import {
   DEFAULT_AUDIO_CONFIG,
@@ -65,6 +72,8 @@ export interface RgbHistogramData {
 
 interface PrecisionInspectorProps {
   widthPx: number;
+  project: ProjectDocument;
+  totalDuration: number;
   selectedClip: Clip | null;
   currentTime: number;
   media: MediaAsset[];
@@ -79,7 +88,70 @@ interface PrecisionInspectorProps {
   onImportCubeLut: (file: File) => void;
   onOpenSettings: () => void;
   onSyncLinkedClipDuration: (clipId: string) => void;
+  onTogglePluginOnSelectedClip: (pluginId: string) => void;
 }
+
+/** Collapsible NLE Inspector Section with Quiet Summary Readout */
+interface InspectorSectionProps {
+  title: string;
+  isOpen: boolean;
+  onToggle: () => void;
+  summary?: string;
+  actions?: React.ReactNode;
+  testId?: string;
+  divider?: boolean;
+  titleClassName?: string;
+  children: React.ReactNode;
+}
+
+const InspectorSection: React.FC<InspectorSectionProps> = ({
+  title,
+  isOpen,
+  onToggle,
+  summary,
+  actions,
+  testId,
+  divider = true,
+  titleClassName = 'text-[#555555] dark:text-[#969696]',
+  children,
+}) => (
+  <div
+    data-testid={testId}
+    className={divider ? 'pb-3 border-b border-[#DCDCDC] dark:border-[#262626]' : ''}
+  >
+    <div className="flex items-center justify-between gap-1.5 min-h-[20px]">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={onToggle}
+        className="flex items-center gap-1 min-w-0 flex-1 text-left group cursor-pointer py-0.5"
+      >
+        {isOpen ? (
+          <ChevronDown className="w-3 h-3 text-[#777777] group-hover:text-[#111111] dark:group-hover:text-[#E59A3C] shrink-0" />
+        ) : (
+          <ChevronRight className="w-3 h-3 text-[#777777] group-hover:text-[#111111] dark:group-hover:text-[#E59A3C] shrink-0" />
+        )}
+        <span
+          className={`text-[10px] font-semibold truncate transition-colors group-hover:text-[#111111] dark:group-hover:text-[#EFEFEF] ${titleClassName}`}
+        >
+          {title}
+        </span>
+      </button>
+
+      {!isOpen && summary && (
+        <span className="text-[10px] font-mono-tabular text-[#777777] dark:text-[#7E7E7E] truncate max-w-[125px] shrink-0">
+          {summary}
+        </span>
+      )}
+
+      {isOpen && actions && (
+        <div className="flex items-center gap-1 shrink-0">{actions}</div>
+      )}
+    </div>
+
+    {isOpen && <div className="pt-2 space-y-2">{children}</div>}
+  </div>
+);
 
 /** Native NLE Scrubbable Value Field: drag horizontally on label or box to scrub, click to type */
 interface ScrubFieldProps {
@@ -177,7 +249,7 @@ const ScrubField: React.FC<ScrubFieldProps> = ({
               onChange(roundPrecision(clamp(parsed, min, max), 2));
             }
           }}
-          className="w-12 text-right text-[11px] font-mono-tabular bg-transparent text-[#161616] dark:text-[#EAEAEA] outline-none"
+          className="w-11 text-right text-[11px] font-mono-tabular bg-transparent text-[#161616] dark:text-[#EAEAEA] outline-none"
         />
         {unit && <span className="text-[9px] text-[#888888] shrink-0">{unit}</span>}
       </div>
@@ -285,7 +357,9 @@ const RgbHistogramScope: React.FC<{ data: RgbHistogramData | null; title: string
     const w = 240;
     const h = 58;
     const step = w / (bins.length - 1);
-    const points = bins.map((v, i) => `${(i * step).toFixed(1)},${(h - clamp(v, 0, 1) * (h - 4)).toFixed(1)}`);
+    const points = bins.map(
+      (v, i) => `${(i * step).toFixed(1)},${(h - clamp(v, 0, 1) * (h - 4)).toFixed(1)}`
+    );
     return `M 0,${h} L ${points.join(' L ')} L ${w},${h} Z`;
   };
 
@@ -302,9 +376,24 @@ const RgbHistogramScope: React.FC<{ data: RgbHistogramData | null; title: string
           <line x1="180" y1="0" x2="180" y2="58" stroke="#222222" strokeWidth="1" />
           {data && (
             <>
-              <path d={buildPath(data.r)} fill="rgba(239, 68, 68, 0.35)" stroke="rgba(248, 113, 113, 0.85)" strokeWidth="1" />
-              <path d={buildPath(data.g)} fill="rgba(34, 197, 94, 0.30)" stroke="rgba(74, 222, 128, 0.85)" strokeWidth="1" />
-              <path d={buildPath(data.b)} fill="rgba(59, 130, 246, 0.35)" stroke="rgba(96, 165, 250, 0.85)" strokeWidth="1" />
+              <path
+                d={buildPath(data.r)}
+                fill="rgba(239, 68, 68, 0.35)"
+                stroke="rgba(248, 113, 113, 0.85)"
+                strokeWidth="1"
+              />
+              <path
+                d={buildPath(data.g)}
+                fill="rgba(34, 197, 94, 0.30)"
+                stroke="rgba(74, 222, 128, 0.85)"
+                strokeWidth="1"
+              />
+              <path
+                d={buildPath(data.b)}
+                fill="rgba(59, 130, 246, 0.35)"
+                stroke="rgba(96, 165, 250, 0.85)"
+                strokeWidth="1"
+              />
             </>
           )}
         </svg>
@@ -315,6 +404,8 @@ const RgbHistogramScope: React.FC<{ data: RgbHistogramData | null; title: string
 
 export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
   widthPx,
+  project,
+  totalDuration,
   selectedClip,
   currentTime,
   media,
@@ -329,10 +420,32 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
   onImportCubeLut,
   onOpenSettings,
   onSyncLinkedClipDuration,
+  onTogglePluginOnSelectedClip,
 }) => {
   const replaceVideoRef = useRef<HTMLInputElement>(null);
   const replaceAudioRef = useRef<HTMLInputElement>(null);
   const cubeFileRef = useRef<HTMLInputElement>(null);
+
+  // Collapsible accordion state per section (auto-resets smartly when switching clips)
+  const [transformOpen, setTransformOpen] = useState(true);
+  const [cropOpen, setCropOpen] = useState(false);
+  const [timingOpen, setTimingOpen] = useState(true);
+  const [transitionsOpen, setTransitionsOpen] = useState(false);
+  const [pluginsOpen, setPluginsOpen] = useState(true);
+  const [tagsOpen, setTagsOpen] = useState(false);
+
+  const selectedClipId = selectedClip?.id ?? null;
+  useEffect(() => {
+    if (!selectedClip) return;
+    setTransformOpen(true);
+    setTimingOpen(true);
+    setCropOpen(Boolean(selectedClip.crop && hasActiveCrop(normalizeCrop(selectedClip.crop))));
+    setTransitionsOpen(
+      selectedClip.transitionIn !== 'none' || selectedClip.transitionOut !== 'none'
+    );
+    setPluginsOpen(selectedClip.activePluginIds.length > 0);
+    setTagsOpen(false);
+  }, [selectedClipId]);
 
   const clipLocalTime = selectedClip
     ? roundPrecision(clamp(currentTime - selectedClip.startTime, 0, selectedClip.duration), 3)
@@ -481,6 +594,71 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
   const enabledTransitionPlugins = plugins.filter(
     (p) => p.enabled && p.category === 'transition'
   );
+  const activeClipPlugins = selectedClip
+    ? plugins.filter((p) => selectedClip.activePluginIds.includes(p.id))
+    : [];
+
+  const getClipTypeBadge = (clip: Clip): string => {
+    if (clip.linkedProjectId) return t.nestedBadge;
+    if (locale === 'id') {
+      switch (clip.type) {
+        case 'video':
+          return 'VIDEO';
+        case 'text':
+          return 'TEKS';
+        case 'color':
+          return 'WARNA';
+        case 'audio':
+          return 'AUDIO';
+      }
+    }
+    return clip.type.toUpperCase();
+  };
+
+  const getTransitionShortName = (trId: TransitionType): string => {
+    if (trId === 'none') return locale === 'id' ? 'Tidak Ada' : 'None';
+    const builtIn = TRANSITION_PRESETS.find((tr) => tr.id === trId);
+    if (builtIn) return locale === 'id' ? builtIn.nameId : builtIn.nameEn;
+    if (trId.startsWith('plugin:')) {
+      const pid = trId.slice(7);
+      return plugins.find((p) => p.id === pid)?.name ?? pid;
+    }
+    return trId;
+  };
+
+  const getRoleSummary = (role?: ClipSemanticRole): string => {
+    if (!role) return t.semanticRoleNone;
+    const found = CLIP_SEMANTIC_ROLES.find((r) => r.value === role);
+    return found ? (locale === 'id' ? found.labelId : found.labelEn) : role;
+  };
+
+  // Determine whether the selected audio clip sits on the A1 dialogue trigger track
+  const selectedTrack = selectedClip
+    ? project.tracks.find((tr) => tr.id === selectedClip.trackId)
+    : null;
+  const isPrimaryVoiceTrack = Boolean(
+    selectedClip?.type === 'audio' &&
+      (selectedTrack?.code === 'A1' || selectedClip.trackId === 'track-a1')
+  );
+
+  // Project summary info for empty inspector state
+  const activeResSpec =
+    RESOLUTION_PRESETS.find((r) => r.id === project.settings.resolutionId) ?? RESOLUTION_PRESETS[0];
+  const primaryColorClip = project.clips.find((c) => c.type === 'color' && c.colorGrade);
+  const activeLutName = (() => {
+    if (!primaryColorClip?.colorGrade) return locale === 'id' ? 'Tidak ada' : 'None';
+    if (primaryColorClip.colorGrade.lutId === 'custom') {
+      return primaryColorClip.colorGrade.customLutName ?? 'Custom .cube';
+    }
+    return (
+      BUILTIN_LUTS.find((l) => l.id === primaryColorClip.colorGrade?.lutId)?.name ??
+      primaryColorClip.colorGrade.lutId
+    );
+  })();
+
+  const endTimeVal = selectedClip
+    ? roundPrecision(selectedClip.startTime + selectedClip.duration, 2)
+    : 0;
 
   return (
     <aside
@@ -522,29 +700,78 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
         }}
       />
 
-      <div className="h-8 shrink-0 px-3 flex items-center justify-between border-b border-[#DADADA] dark:border-[#242424] bg-[#EAEAEA] dark:bg-[#141414]">
-        <h2 className="text-[11px] font-semibold text-[#1A1A1A] dark:text-[#E2E2E2] truncate">
+      <div className="h-8 shrink-0 px-3 flex items-center justify-between gap-2 border-b border-[#DADADA] dark:border-[#242424] bg-[#EAEAEA] dark:bg-[#141414]">
+        <h2
+          title={selectedClip ? selectedClip.name : t.inspectorTitle}
+          className="text-[11px] font-semibold text-[#1A1A1A] dark:text-[#E2E2E2] truncate"
+        >
           {selectedClip ? selectedClip.name : t.inspectorTitle}
         </h2>
         <span className="text-[9px] font-mono-tabular text-[#777777] uppercase shrink-0">
-          {selectedClip ? (selectedClip.linkedProjectId ? t.nestedBadge : selectedClip.type) : '—'}
+          {selectedClip ? getClipTypeBadge(selectedClip) : '—'}
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-4">
+      <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {!selectedClip ? (
-          <div className="py-10 px-3 text-center space-y-3">
-            <p className="text-xs text-[#666666] dark:text-[#868686] leading-relaxed">
+          /* Rich Project Summary Empty State */
+          <div data-testid="inspector-project-summary" className="space-y-3">
+            <div className="rounded border border-[#D4D4D4] dark:border-[#2A2A2A] bg-white dark:bg-[#1B1B1B] p-3 space-y-2.5">
+              <div>
+                <div className="text-[10px] font-semibold text-[#777777] dark:text-[#8A8A8A]">
+                  {t.projectSummaryTitle}
+                </div>
+                <div className="text-xs font-semibold text-[#161616] dark:text-[#EFEFEF] mt-0.5 truncate">
+                  {project.name}
+                </div>
+              </div>
+
+              <div className="space-y-1.5 pt-1 border-t border-[#E6E6E6] dark:border-[#262626] text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#666666] dark:text-[#8E8E8E]">{t.resolutionLabel}</span>
+                  <span className="font-mono-tabular text-[#1A1A1A] dark:text-[#E2E2E2]">
+                    {activeResSpec.width}×{activeResSpec.height} · {project.settings.fps}fps
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#666666] dark:text-[#8E8E8E]">
+                    {t.projectSummaryDuration}
+                  </span>
+                  <span className="font-mono-tabular text-[#1A1A1A] dark:text-[#E2E2E2]">
+                    {formatTimecode(totalDuration, project.settings.fps)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#666666] dark:text-[#8E8E8E]">
+                    {t.projectSummaryClips} / {t.projectSummaryTracks}
+                  </span>
+                  <span className="font-mono-tabular text-[#1A1A1A] dark:text-[#E2E2E2]">
+                    {project.clips.length} / {project.tracks.length}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#666666] dark:text-[#8E8E8E] shrink-0">
+                    {t.projectSummaryLut}
+                  </span>
+                  <span className="text-[#1A1A1A] dark:text-[#E2E2E2] truncate">
+                    {activeLutName}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xs text-[11px] font-medium border border-[#CCCCCC] dark:border-[#323232] bg-[#F4F4F4] dark:bg-[#222222] text-[#2A2A2A] dark:text-[#DDDDDD] hover:border-[#E59A3C] cursor-pointer"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span>{t.openSettingsBtn}</span>
+              </button>
+            </div>
+
+            <p className="text-[11px] text-[#666666] dark:text-[#868686] leading-relaxed px-0.5">
               {t.openProjectSettingsHint}
             </p>
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium border border-[#CCCCCC] dark:border-[#303030] text-[#2A2A2A] dark:text-[#CCCCCC] hover:bg-[#E4E4E4] dark:hover:bg-[#242424] cursor-pointer"
-            >
-              <Settings className="w-3.5 h-3.5" />
-              <span>{t.openSettingsBtn}</span>
-            </button>
           </div>
         ) : (
           <>
@@ -662,10 +889,10 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
               );
             })()}
 
-            {/* VIDEO SLOT SOURCE (Standard Footage Clips) */}
+            {/* VIDEO SLOT SOURCE + KEN BURNS CONTROLS (Standard Footage Clips) */}
             {selectedClip.type === 'video' && !selectedClip.linkedProjectId && (
               <div className="space-y-2 pb-3 border-b border-[#DCDCDC] dark:border-[#262626]">
-                <div className="text-[10px] font-semibold text-[#666666] dark:text-[#8E8E8E]">
+                <div className="text-[10px] font-semibold text-[#555555] dark:text-[#969696]">
                   {t.replaceVideoSource}
                 </div>
                 <div className="flex items-center gap-1">
@@ -721,13 +948,105 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                     className="accent-[#E59A3C] w-3.5 h-3.5"
                   />
                 </label>
+
+                {selectedClip.kenBurns?.enabled && (
+                  <div
+                    data-testid="inspector-ken-burns-controls"
+                    className="grid grid-cols-2 gap-1.5 pt-0.5"
+                  >
+                    <ScrubField
+                      id="kb-start-scale"
+                      label={t.kenBurnsStart}
+                      value={selectedClip.kenBurns.startScale}
+                      min={80}
+                      max={160}
+                      step={1}
+                      unit="%"
+                      onChange={(val) =>
+                        onUpdateClip(selectedClip.id, (c) => ({
+                          ...c,
+                          kenBurns: {
+                            enabled: true,
+                            startScale: val,
+                            endScale: c.kenBurns?.endScale ?? 108,
+                            panX: c.kenBurns?.panX ?? 0,
+                            panY: c.kenBurns?.panY ?? -10,
+                          },
+                        }))
+                      }
+                    />
+                    <ScrubField
+                      id="kb-end-scale"
+                      label={t.kenBurnsEnd}
+                      value={selectedClip.kenBurns.endScale}
+                      min={80}
+                      max={160}
+                      step={1}
+                      unit="%"
+                      onChange={(val) =>
+                        onUpdateClip(selectedClip.id, (c) => ({
+                          ...c,
+                          kenBurns: {
+                            enabled: true,
+                            startScale: c.kenBurns?.startScale ?? 100,
+                            endScale: val,
+                            panX: c.kenBurns?.panX ?? 0,
+                            panY: c.kenBurns?.panY ?? -10,
+                          },
+                        }))
+                      }
+                    />
+                    <ScrubField
+                      id="kb-pan-x"
+                      label={t.kenBurnsPanX}
+                      value={selectedClip.kenBurns.panX}
+                      min={-120}
+                      max={120}
+                      step={1}
+                      unit="px"
+                      onChange={(val) =>
+                        onUpdateClip(selectedClip.id, (c) => ({
+                          ...c,
+                          kenBurns: {
+                            enabled: true,
+                            startScale: c.kenBurns?.startScale ?? 100,
+                            endScale: c.kenBurns?.endScale ?? 108,
+                            panX: val,
+                            panY: c.kenBurns?.panY ?? -10,
+                          },
+                        }))
+                      }
+                    />
+                    <ScrubField
+                      id="kb-pan-y"
+                      label={t.kenBurnsPanY}
+                      value={selectedClip.kenBurns.panY}
+                      min={-120}
+                      max={120}
+                      step={1}
+                      unit="px"
+                      onChange={(val) =>
+                        onUpdateClip(selectedClip.id, (c) => ({
+                          ...c,
+                          kenBurns: {
+                            enabled: true,
+                            startScale: c.kenBurns?.startScale ?? 100,
+                            endScale: c.kenBurns?.endScale ?? 108,
+                            panX: c.kenBurns?.panX ?? 0,
+                            panY: val,
+                          },
+                        }))
+                      }
+                    />
+                  </div>
+                )}
               </div>
             )}
 
             {/* TEXT PROPERTIES */}
             {selectedClip.type === 'text' && selectedClip.text && (
-              <div className="space-y-2.5 pb-3 border-b border-[#DCDCDC] dark:border-[#262626]">
-                <h3 className="text-[10px] font-semibold text-[#666666] dark:text-[#8E8E8E]">
+              <div className="space-y-2 pb-3 border-b border-[#DCDCDC] dark:border-[#262626]">
+                <h3 className="text-[10px] font-semibold text-[#555555] dark:text-[#969696]">
                   {t.textSection}
                 </h3>
 
@@ -851,13 +1170,19 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                     }
                     className="text-[11px] px-1.5 py-1 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A] text-[#1A1A1A] dark:text-[#E2E2E2]"
                   >
-                    <option value="none">In: None</option>
-                    <option value="fade">In: Fade</option>
-                    <option value="slide-up">In: Slide Up</option>
-                    <option value="slide-left">In: Slide Left</option>
-                    <option value="pop-scale">In: Pop</option>
-                    <option value="typewriter">In: Typewriter</option>
-                    <option value="wipe">In: Wipe</option>
+                    <option value="none">{locale === 'id' ? 'Masuk: Tanpa' : 'In: None'}</option>
+                    <option value="fade">{locale === 'id' ? 'Masuk: Pudar' : 'In: Fade'}</option>
+                    <option value="slide-up">
+                      {locale === 'id' ? 'Masuk: Geser Atas' : 'In: Slide Up'}
+                    </option>
+                    <option value="slide-left">
+                      {locale === 'id' ? 'Masuk: Geser Kiri' : 'In: Slide Left'}
+                    </option>
+                    <option value="pop-scale">{locale === 'id' ? 'Masuk: Pop' : 'In: Pop'}</option>
+                    <option value="typewriter">
+                      {locale === 'id' ? 'Masuk: Ketik' : 'In: Typewriter'}
+                    </option>
+                    <option value="wipe">{locale === 'id' ? 'Masuk: Sapu' : 'In: Wipe'}</option>
                   </select>
                   <select
                     aria-label={t.animOut}
@@ -872,9 +1197,11 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                     }
                     className="text-[11px] px-1.5 py-1 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A] text-[#1A1A1A] dark:text-[#E2E2E2]"
                   >
-                    <option value="none">Out: None</option>
-                    <option value="fade">Out: Fade</option>
-                    <option value="slide-left">Out: Slide Left</option>
+                    <option value="none">{locale === 'id' ? 'Keluar: Tanpa' : 'Out: None'}</option>
+                    <option value="fade">{locale === 'id' ? 'Keluar: Pudar' : 'Out: Fade'}</option>
+                    <option value="slide-left">
+                      {locale === 'id' ? 'Keluar: Geser Kiri' : 'Out: Slide Left'}
+                    </option>
                   </select>
                 </div>
               </div>
@@ -886,7 +1213,7 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                 <RgbHistogramScope data={histogram} title={t.rgbScopeTitle} />
 
                 <div className="flex items-center justify-between pt-1">
-                  <h3 className="text-[10px] font-semibold text-[#666666] dark:text-[#8E8E8E]">
+                  <h3 className="text-[10px] font-semibold text-[#555555] dark:text-[#969696]">
                     {t.colorWheelsTitle}
                   </h3>
                   <button
@@ -1233,35 +1560,44 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                     />
                   </div>
 
-                  {/* Auto-Ducking Control */}
-                  <div className="space-y-1 pt-0.5">
-                    <ScrubField
-                      id="audio-ducking"
-                      label={t.audioDucking}
-                      value={audioCfg.ducking ?? 0}
-                      min={0}
-                      max={90}
-                      step={5}
-                      unit="%"
-                      onChange={(val) => patchAudio({ ducking: val })}
-                    />
-                    <p className="text-[9px] text-[#777777] dark:text-[#7E7E7E] leading-snug">
-                      {t.audioDuckingHint}
+                  {/* Smart Auto-Ducking Control (A2+ only; A1 shows role note) */}
+                  {isPrimaryVoiceTrack ? (
+                    <p
+                      data-testid="audio-a1-trigger-note"
+                      className="text-[10px] leading-snug px-2 py-1.5 rounded-xs bg-[#EAEAEA] dark:bg-[#1D1D1D] border border-[#D4D4D4] dark:border-[#2A2A2A] text-[#555555] dark:text-[#8E8E8E]"
+                    >
+                      {t.audioDuckingSourceNote}
                     </p>
-                  </div>
+                  ) : (
+                    <div className="space-y-1 pt-0.5">
+                      <ScrubField
+                        id="audio-ducking"
+                        label={t.audioDucking}
+                        value={audioCfg.ducking ?? 0}
+                        min={0}
+                        max={90}
+                        step={5}
+                        unit="%"
+                        onChange={(val) => patchAudio({ ducking: val })}
+                      />
+                      <p className="text-[9px] text-[#777777] dark:text-[#7E7E7E] leading-snug">
+                        {t.audioDuckingHint}
+                      </p>
+                    </div>
+                  )}
                 </div>
               );
             })()}
 
-            {/* COMPACT PRECISION TRANSFORM + KEYFRAMES + BLEND MODE (Video & Text) */}
+            {/* COLLAPSIBLE PRECISION TRANSFORM + KEYFRAMES + BLEND MODE (Video & Text) */}
             {selectedClip.type !== 'color' && selectedClip.type !== 'audio' && (
-              <div className="space-y-2 pb-3 border-b border-[#DCDCDC] dark:border-[#262626]">
-                <div className="flex items-center justify-between gap-1">
-                  <h3 className="text-[10px] font-semibold text-[#666666] dark:text-[#8E8E8E]">
-                    {t.transformSection}
-                  </h3>
-
-                  <div className="flex items-center gap-1">
+              <InspectorSection
+                title={t.transformSection}
+                isOpen={transformOpen}
+                onToggle={() => setTransformOpen((v) => !v)}
+                summary={`${liveTransform.scale}% · ${liveTransform.opacity}%`}
+                actions={
+                  <>
                     {/* Keyframe Navigation & Diamond Toggle */}
                     <div className="flex items-center rounded-xs border border-[#D4D4D4] dark:border-[#2C2C2C] bg-white dark:bg-[#131313]">
                       <button
@@ -1319,14 +1655,14 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                     <button
                       type="button"
                       onClick={handleResetTransform}
-                      className="flex items-center gap-1 text-[10px] text-[#777777] hover:text-[#E59A3C] cursor-pointer ml-1"
+                      className="flex items-center gap-0.5 text-[10px] text-[#777777] hover:text-[#E59A3C] cursor-pointer ml-1"
                     >
                       <RotateCcw className="w-2.5 h-2.5" />
                       <span>{t.resetTransform}</span>
                     </button>
-                  </div>
-                </div>
-
+                  </>
+                }
+              >
                 {/* Compact Active Keyframe Strip */}
                 {selectedClip.keyframes && selectedClip.keyframes.length > 0 && (
                   <div
@@ -1349,7 +1685,7 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                   </div>
                 )}
 
-                {/* 2-column paired scrubbable fields */}
+                {/* 2-column paired scrubbable fields (always balanced 6 cells) */}
                 <div className="grid grid-cols-2 gap-1.5">
                   <ScrubField
                     id="transform-x"
@@ -1401,7 +1737,7 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                     unit="%"
                     onChange={(val) => patchTransform({ opacity: val })}
                   />
-                  {selectedClip.type === 'video' && (
+                  {selectedClip.type === 'video' ? (
                     <div className="grid grid-cols-2 gap-1">
                       <button
                         type="button"
@@ -1426,11 +1762,51 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                         {t.flipV}
                       </button>
                     </div>
-                  )}
+                  ) : selectedClip.type === 'text' && selectedClip.text ? (
+                    /* Text Alignment Control in 6th cell (balances grid + useful NLE control) */
+                    <div
+                      role="group"
+                      aria-label={t.textAlignLabel}
+                      className="grid grid-cols-3 gap-0.5 p-0.5 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A]"
+                    >
+                      {(
+                        [
+                          { id: 'left', icon: <AlignLeft className="w-3 h-3" />, title: 'Left' },
+                          { id: 'center', icon: <AlignCenter className="w-3 h-3" />, title: 'Center' },
+                          { id: 'right', icon: <AlignRight className="w-3 h-3" />, title: 'Right' },
+                        ] as const
+                      ).map((al) => {
+                        const isActive = selectedClip.text?.align === al.id;
+                        return (
+                          <button
+                            key={al.id}
+                            type="button"
+                            data-testid={`btn-text-align-${al.id}`}
+                            aria-pressed={isActive}
+                            aria-label={`${t.textAlignLabel} ${al.title}`}
+                            title={`${t.textAlignLabel} ${al.title}`}
+                            onClick={() =>
+                              onUpdateClip(selectedClip.id, (c) => ({
+                                ...c,
+                                text: c.text ? { ...c.text, align: al.id } : c.text,
+                              }))
+                            }
+                            className={`flex items-center justify-center rounded-xs cursor-pointer transition-colors ${
+                              isActive
+                                ? 'bg-[#222222] text-white dark:bg-[#E59A3C] dark:text-[#111111]'
+                                : 'text-[#666666] dark:text-[#8E8E8E] hover:text-[#111111] dark:hover:text-[#EFEFEF]'
+                            }`}
+                          >
+                            {al.icon}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                 </div>
 
                 {/* Blend Mode Compositing Selector */}
-                <div className="flex items-center justify-between gap-2 pt-1">
+                <div className="flex items-center justify-between gap-2 pt-0.5">
                   <label
                     htmlFor="inspector-blend-mode"
                     className="text-[10px] font-medium text-[#666666] dark:text-[#8E8E8E] shrink-0"
@@ -1457,32 +1833,35 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                     ))}
                   </select>
                 </div>
-              </div>
+              </InspectorSection>
             )}
 
-            {/* EDGE CROP (Video Clips) */}
+            {/* COLLAPSIBLE EDGE CROP (Video Clips — auto-collapsed when 0%) */}
             {selectedClip.type === 'video' && (() => {
               const cropCfg = normalizeCrop(selectedClip.crop);
+              const cropActive = hasActiveCrop(cropCfg);
+              const cropSummary = cropActive
+                ? `${cropCfg.top}/${cropCfg.right}/${cropCfg.bottom}/${cropCfg.left}%`
+                : '0%';
               return (
-                <div
-                  data-testid="inspector-crop-section"
-                  className="space-y-2 pb-3 border-b border-[#DCDCDC] dark:border-[#262626]"
-                >
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-[10px] font-semibold text-[#666666] dark:text-[#8E8E8E]">
-                      {t.cropSection}
-                    </h3>
+                <InspectorSection
+                  testId="inspector-crop-section"
+                  title={t.cropSection}
+                  isOpen={cropOpen}
+                  onToggle={() => setCropOpen((v) => !v)}
+                  summary={cropSummary}
+                  actions={
                     <button
                       type="button"
                       data-testid="btn-reset-crop"
                       onClick={() => patchCrop(DEFAULT_CROP)}
-                      className="flex items-center gap-1 text-[10px] text-[#777777] hover:text-[#E59A3C] cursor-pointer"
+                      className="flex items-center gap-0.5 text-[10px] text-[#777777] hover:text-[#E59A3C] cursor-pointer"
                     >
                       <RotateCcw className="w-2.5 h-2.5" />
                       <span>{t.resetCrop}</span>
                     </button>
-                  </div>
-
+                  }
+                >
                   <div className="grid grid-cols-2 gap-1.5">
                     <ScrubField
                       id="crop-top"
@@ -1525,16 +1904,54 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                       onChange={(val) => patchCrop({ right: val })}
                     />
                   </div>
-                </div>
+                </InspectorSection>
               );
             })()}
 
-            {/* COMPACT TIMING */}
-            <div className="space-y-2 pb-3 border-b border-[#DCDCDC] dark:border-[#262626]">
-              <h3 className="text-[10px] font-semibold text-[#666666] dark:text-[#8E8E8E]">
-                {t.timingSection}
-              </h3>
+            {/* COLLAPSIBLE ACTIVE PLUGINS ON CLIP (Visual Clips when active) */}
+            {selectedClip.type !== 'audio' && activeClipPlugins.length > 0 && (
+              <InspectorSection
+                testId="inspector-active-plugins-section"
+                title={t.activePluginsSection}
+                isOpen={pluginsOpen}
+                onToggle={() => setPluginsOpen((v) => !v)}
+                summary={`${activeClipPlugins.length}`}
+              >
+                <div className="space-y-1">
+                  {activeClipPlugins.map((plug) => (
+                    <div
+                      key={plug.id}
+                      data-testid={`inspector-active-plugin-${plug.id}`}
+                      className="flex items-center justify-between gap-2 px-2 py-1 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A]"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Puzzle className="w-3 h-3 text-[#B96F12] dark:text-[#E59A3C] shrink-0" />
+                        <span className="text-[11px] font-medium text-[#1A1A1A] dark:text-[#E2E2E2] truncate">
+                          {plug.name}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onTogglePluginOnSelectedClip(plug.id)}
+                        aria-label={`${t.removeFromClip} ${plug.name}`}
+                        title={t.removeFromClip}
+                        className="p-0.5 text-[#777777] hover:text-red-500 shrink-0 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </InspectorSection>
+            )}
 
+            {/* COLLAPSIBLE TIMING & SPEED (Balanced 2×2 Grid — Zero Empty Slots) */}
+            <InspectorSection
+              title={t.timingSection}
+              isOpen={timingOpen}
+              onToggle={() => setTimingOpen((v) => !v)}
+              summary={`${selectedClip.startTime}s · ${selectedClip.duration}s`}
+            >
               <div className="grid grid-cols-2 gap-1.5">
                 <ScrubField
                   id="timing-start"
@@ -1561,138 +1978,172 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                   }
                 />
                 {(selectedClip.type === 'video' || selectedClip.type === 'audio') && (
-                  <ScrubField
-                    id="timing-speed"
-                    label={t.speed}
-                    value={selectedClip.speed}
-                    min={0.25}
-                    max={4}
-                    step={0.05}
-                    unit="x"
-                    onChange={(val) =>
-                      onUpdateClip(selectedClip.id, (c) => ({ ...c, speed: val }))
-                    }
-                  />
+                  <>
+                    <div
+                      title={`${t.endTime}: ${endTimeVal}s`}
+                      className="flex items-center justify-between gap-1 px-1.5 py-1 rounded-xs bg-[#EAEAEA]/70 dark:bg-[#141414] border border-[#DADADA] dark:border-[#242424] overflow-hidden"
+                    >
+                      <span className="text-[10px] font-medium text-[#707070] dark:text-[#787878] truncate">
+                        {t.endTime}
+                      </span>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <span className="text-[11px] font-mono-tabular text-[#444444] dark:text-[#AAAAAA]">
+                          {endTimeVal}
+                        </span>
+                        <span className="text-[9px] text-[#888888]">s</span>
+                      </div>
+                    </div>
+                    <ScrubField
+                      id="timing-speed"
+                      label={t.speed}
+                      value={selectedClip.speed}
+                      min={0.25}
+                      max={4}
+                      step={0.05}
+                      unit="x"
+                      onChange={(val) =>
+                        onUpdateClip(selectedClip.id, (c) => ({ ...c, speed: val }))
+                      }
+                    />
+                  </>
                 )}
               </div>
-            </div>
+            </InspectorSection>
 
-            {/* COMPACT TRANSITIONS (Visual Clips Only) */}
+            {/* COLLAPSIBLE TRANSITIONS (Visual Clips Only — Fixed double 's' bug & localized easing) */}
             {selectedClip.type !== 'audio' && (
-            <div className="space-y-2">
-              <h3 className="text-[10px] font-semibold text-[#666666] dark:text-[#8E8E8E]">
-                {t.transitionSection}
-              </h3>
-
-              <div className="grid grid-cols-2 gap-1.5">
-                <select
-                  aria-label={t.transitionIn}
-                  value={selectedClip.transitionIn}
-                  onChange={(e) =>
-                    onUpdateClip(selectedClip.id, (c) => ({
-                      ...c,
-                      transitionIn: e.target.value as TransitionType,
-                      transitionInDuration:
-                        e.target.value === 'none'
-                          ? 0
-                          : Math.max(0.35, c.transitionInDuration),
-                    }))
-                  }
-                  className="text-[11px] px-1.5 py-1 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A] text-[#1A1A1A] dark:text-[#E2E2E2]"
-                >
-                  {TRANSITION_PRESETS.map((tr) => (
-                    <option key={tr.id} value={tr.id}>
-                      {locale === 'id' ? tr.nameId : tr.nameEn}
-                    </option>
-                  ))}
-                  {enabledTransitionPlugins.map((plug) => (
-                    <option key={plug.id} value={`plugin:${plug.id}`}>
-                      {plug.name} (.rcplug)
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label={t.transitionOut}
-                  value={selectedClip.transitionOut}
-                  onChange={(e) =>
-                    onUpdateClip(selectedClip.id, (c) => ({
-                      ...c,
-                      transitionOut: e.target.value as TransitionType,
-                      transitionOutDuration:
-                        e.target.value === 'none'
-                          ? 0
-                          : Math.max(0.35, c.transitionOutDuration),
-                    }))
-                  }
-                  className="text-[11px] px-1.5 py-1 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A] text-[#1A1A1A] dark:text-[#E2E2E2]"
-                >
-                  {TRANSITION_PRESETS.map((tr) => (
-                    <option key={tr.id} value={tr.id}>
-                      {locale === 'id' ? tr.nameId : tr.nameEn}
-                    </option>
-                  ))}
-                  {enabledTransitionPlugins.map((plug) => (
-                    <option key={plug.id} value={`plugin:${plug.id}`}>
-                      {plug.name} (.rcplug)
-                    </option>
-                  ))}
-                </select>
-
-                <ScrubField
-                  id="inspector-trans-in-dur"
-                  label={`${t.transitionIn} s`}
-                  value={selectedClip.transitionInDuration}
-                  min={0}
-                  max={3}
-                  step={0.05}
-                  unit="s"
-                  onChange={(val) =>
-                    onUpdateClip(selectedClip.id, (c) => ({ ...c, transitionInDuration: val }))
-                  }
-                />
-
-                <ScrubField
-                  id="inspector-trans-out-dur"
-                  label={`${t.transitionOut} s`}
-                  value={selectedClip.transitionOutDuration}
-                  min={0}
-                  max={3}
-                  step={0.05}
-                  unit="s"
-                  onChange={(val) =>
-                    onUpdateClip(selectedClip.id, (c) => ({ ...c, transitionOutDuration: val }))
-                  }
-                />
-              </div>
-
-              <select
-                aria-label={t.easingCurve}
-                value={selectedClip.transitionEasing}
-                onChange={(e) =>
-                  onUpdateClip(selectedClip.id, (c) => ({
-                    ...c,
-                    transitionEasing: e.target.value as EasingType,
-                  }))
+              <InspectorSection
+                testId="inspector-transitions-section"
+                title={t.transitionSection}
+                isOpen={transitionsOpen}
+                onToggle={() => setTransitionsOpen((v) => !v)}
+                summary={
+                  selectedClip.transitionIn === 'none' && selectedClip.transitionOut === 'none'
+                    ? locale === 'id'
+                      ? 'Tidak Ada'
+                      : 'None'
+                    : `${getTransitionShortName(selectedClip.transitionIn)} / ${getTransitionShortName(selectedClip.transitionOut)}`
                 }
-                className="w-full text-[11px] px-2 py-1 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A] text-[#1A1A1A] dark:text-[#E2E2E2]"
               >
-                <option value="linear">Linear</option>
-                <option value="ease-in-out">Cubic Ease In-Out</option>
-                <option value="cubic-out">Cubic Ease Out</option>
-                <option value="expo-out">Exponential Snap Out</option>
-              </select>
-            </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <select
+                    aria-label={t.transitionIn}
+                    value={selectedClip.transitionIn}
+                    onChange={(e) =>
+                      onUpdateClip(selectedClip.id, (c) => ({
+                        ...c,
+                        transitionIn: e.target.value as TransitionType,
+                        transitionInDuration:
+                          e.target.value === 'none'
+                            ? 0
+                            : Math.max(0.35, c.transitionInDuration),
+                      }))
+                    }
+                    className="text-[11px] px-1.5 py-1 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A] text-[#1A1A1A] dark:text-[#E2E2E2]"
+                  >
+                    {TRANSITION_PRESETS.map((tr) => (
+                      <option key={tr.id} value={tr.id}>
+                        {locale === 'id' ? tr.nameId : tr.nameEn}
+                      </option>
+                    ))}
+                    {enabledTransitionPlugins.map((plug) => (
+                      <option key={plug.id} value={`plugin:${plug.id}`}>
+                        {plug.name} (.rcplug)
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label={t.transitionOut}
+                    value={selectedClip.transitionOut}
+                    onChange={(e) =>
+                      onUpdateClip(selectedClip.id, (c) => ({
+                        ...c,
+                        transitionOut: e.target.value as TransitionType,
+                        transitionOutDuration:
+                          e.target.value === 'none'
+                            ? 0
+                            : Math.max(0.35, c.transitionOutDuration),
+                      }))
+                    }
+                    className="text-[11px] px-1.5 py-1 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A] text-[#1A1A1A] dark:text-[#E2E2E2]"
+                  >
+                    {TRANSITION_PRESETS.map((tr) => (
+                      <option key={tr.id} value={tr.id}>
+                        {locale === 'id' ? tr.nameId : tr.nameEn}
+                      </option>
+                    ))}
+                    {enabledTransitionPlugins.map((plug) => (
+                      <option key={plug.id} value={`plugin:${plug.id}`}>
+                        {plug.name} (.rcplug)
+                      </option>
+                    ))}
+                  </select>
+
+                  <ScrubField
+                    id="inspector-trans-in-dur"
+                    label={t.transitionIn}
+                    value={selectedClip.transitionInDuration}
+                    min={0}
+                    max={3}
+                    step={0.05}
+                    unit="s"
+                    onChange={(val) =>
+                      onUpdateClip(selectedClip.id, (c) => ({ ...c, transitionInDuration: val }))
+                    }
+                  />
+
+                  <ScrubField
+                    id="inspector-trans-out-dur"
+                    label={t.transitionOut}
+                    value={selectedClip.transitionOutDuration}
+                    min={0}
+                    max={3}
+                    step={0.05}
+                    unit="s"
+                    onChange={(val) =>
+                      onUpdateClip(selectedClip.id, (c) => ({ ...c, transitionOutDuration: val }))
+                    }
+                  />
+                </div>
+
+                <select
+                  aria-label={t.easingCurve}
+                  value={selectedClip.transitionEasing}
+                  onChange={(e) =>
+                    onUpdateClip(selectedClip.id, (c) => ({
+                      ...c,
+                      transitionEasing: e.target.value as EasingType,
+                    }))
+                  }
+                  className="w-full text-[11px] px-2 py-1 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A] text-[#1A1A1A] dark:text-[#E2E2E2]"
+                >
+                  <option value="linear">{locale === 'id' ? 'Linear (Konstan)' : 'Linear'}</option>
+                  <option value="ease-in-out">
+                    {locale === 'id' ? 'Halus (Ease In-Out)' : 'Cubic Ease In-Out'}
+                  </option>
+                  <option value="cubic-out">
+                    {locale === 'id' ? 'Melandai (Cubic Out)' : 'Cubic Ease Out'}
+                  </option>
+                  <option value="expo-out">
+                    {locale === 'id' ? 'Cepat Halus (Expo Out)' : 'Exponential Snap Out'}
+                  </option>
+                </select>
+              </InspectorSection>
             )}
 
-            {/* SEMANTIC ROLE & AGENT METADATA */}
-            <div
-              data-testid="inspector-semantic-section"
-              className="space-y-2 pt-2.5 border-t border-[#DCDCDC] dark:border-[#262626]"
+            {/* COLLAPSIBLE CLIP TAGS & NOTES (Clean human label, collapsed by default) */}
+            <InspectorSection
+              testId="inspector-semantic-section"
+              title={t.clipTagsSection}
+              isOpen={tagsOpen}
+              onToggle={() => setTagsOpen((v) => !v)}
+              summary={getRoleSummary(selectedClip.semanticRole)}
+              divider={false}
             >
               <label className="block space-y-1">
-                <span className="text-[10px] font-semibold text-[#666666] dark:text-[#8E8E8E]">
-                  {t.semanticRoleLabel}
+                <span className="text-[10px] font-medium text-[#666666] dark:text-[#8E8E8E]">
+                  {locale === 'id' ? 'Peran Klip' : 'Clip Role'}
                 </span>
                 <select
                   data-testid="inspector-semantic-role"
@@ -1717,8 +2168,8 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
               </label>
 
               <label className="block space-y-1">
-                <span className="text-[10px] font-semibold text-[#666666] dark:text-[#8E8E8E]">
-                  {t.agentNotesLabel}
+                <span className="text-[10px] font-medium text-[#666666] dark:text-[#8E8E8E]">
+                  {locale === 'id' ? 'Catatan Edit' : 'Editorial Notes'}
                 </span>
                 <input
                   type="text"
@@ -1736,7 +2187,7 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
                   className="w-full text-[11px] px-2 py-1 rounded-xs bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A] text-[#1A1A1A] dark:text-[#E2E2E2] placeholder:text-[#888888] outline-none focus:border-[#E59A3C]"
                 />
               </label>
-            </div>
+            </InspectorSection>
           </>
         )}
       </div>

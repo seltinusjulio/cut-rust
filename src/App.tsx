@@ -1414,7 +1414,7 @@ export default function App() {
       commitProject((prev) => ({
         ...prev,
         clips: prev.clips.map((c) => {
-          if (c.id !== clipId) return c;
+          if (c.id !== clipId || c.type === 'audio') return c;
           return side === 'in'
             ? {
                 ...c,
@@ -1775,7 +1775,7 @@ export default function App() {
       commitProject((prev) => ({
         ...prev,
         clips: prev.clips.map((c) => {
-          if (c.id !== clipId) return c;
+          if (c.id !== clipId || c.type === 'audio') return c;
           const exists = c.activePluginIds.includes(pluginId);
           if (exists && !toggle) return c;
           return {
@@ -2805,6 +2805,8 @@ export default function App() {
                   />
                   <PrecisionInspector
                     widthPx={rightWidth}
+                    project={project}
+                    totalDuration={totalDuration}
                     selectedClip={selectedClip}
                     currentTime={currentTime}
                     media={project.media}
@@ -2823,6 +2825,7 @@ export default function App() {
                     onImportCubeLut={handleImportCubeLut}
                     onOpenSettings={() => setSettingsModalOpen(true)}
                     onSyncLinkedClipDuration={handleSyncLinkedClipDuration}
+                    onTogglePluginOnSelectedClip={handleTogglePluginOnSelectedClip}
                   />
                 </>
               )
