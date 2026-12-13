@@ -701,12 +701,31 @@ export const PrecisionInspector: React.FC<PrecisionInspectorProps> = ({
       />
 
       <div className="h-8 shrink-0 px-3 flex items-center justify-between gap-2 border-b border-[#DADADA] dark:border-[#242424] bg-[#EAEAEA] dark:bg-[#141414]">
-        <h2
-          title={selectedClip ? selectedClip.name : t.inspectorTitle}
-          className="text-[11px] font-semibold text-[#1A1A1A] dark:text-[#E2E2E2] truncate"
-        >
-          {selectedClip ? selectedClip.name : t.inspectorTitle}
-        </h2>
+        {selectedClip ? (
+          <input
+            type="text"
+            data-testid="inspector-clip-name-input"
+            aria-label={t.clipNameLabel}
+            title={selectedClip.name}
+            value={selectedClip.name}
+            onChange={(e) =>
+              onUpdateClip(selectedClip.id, (clip) => ({
+                ...clip,
+                name: e.target.value,
+              }))
+            }
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Escape') {
+                (e.currentTarget as HTMLInputElement).blur();
+              }
+            }}
+            className="flex-1 min-w-0 bg-transparent text-[11px] font-semibold text-[#1A1A1A] dark:text-[#E2E2E2] px-1 -ml-1 py-0.5 rounded-xs border border-transparent hover:border-[#CCCCCC] dark:hover:border-[#323232] focus:border-[#E59A3C] focus:bg-white dark:focus:bg-[#1E1E1E] outline-none truncate"
+          />
+        ) : (
+          <h2 className="text-[11px] font-semibold text-[#1A1A1A] dark:text-[#E2E2E2] truncate">
+            {t.inspectorTitle}
+          </h2>
+        )}
         <span className="text-[9px] font-mono-tabular text-[#777777] uppercase shrink-0">
           {selectedClip ? getClipTypeBadge(selectedClip) : '—'}
         </span>

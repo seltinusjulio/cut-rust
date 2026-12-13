@@ -137,3 +137,58 @@ export function computeWheelNumericStep(params: {
   const next = clamp(currentValue + direction * step * multiplier, min, max);
   return roundPrecision(next, step < 0.1 ? 2 : 1);
 }
+
+/**
+ * Compute optimal timeline zoom (pixels per second) so the full project duration
+ * fits comfortably inside the visible horizontal timeline viewport.
+ */
+export function computeZoomToFitPps(params: {
+  viewportWidthPx: number;
+  totalDurationSec: number;
+  minPps?: number;
+  maxPps?: number;
+  rightPaddingPx?: number;
+}): number {
+  const {
+    viewportWidthPx,
+    totalDurationSec,
+    minPps = 36,
+    maxPps = 220,
+    rightPaddingPx = 40,
+  } = params;
+  if (!Number.isFinite(viewportWidthPx) || viewportWidthPx <= 0) {
+    return clamp(72, minPps, maxPps);
+  }
+  const usableWidth = Math.max(120, viewportWidthPx - rightPaddingPx);
+  const effectiveDuration = Math.max(4, Number.isFinite(totalDurationSec) ? totalDurationSec : 4);
+  const rawPps = usableWidth / effectiveDuration;
+  return Math.round(clamp(rawPps, minPps, maxPps));
+}
+
+const COMPACT_TRACK_LABELS: Record<string, { id: string; en: string }> = {
+  'Judul & Promo': { id: 'Judul', en: 'Titles' },
+  'Titles & Promo': { id: 'Judul', en: 'Titles' },
+  'Subtitle & Lower 3rd': { id: 'Subtitle', en: 'Subtitles' },
+  'Color Grading & LUT': { id: 'Warna', en: 'Color' },
+  'Overlay / B-Roll': { id: 'Overlay', en: 'Overlay' },
+  'Video Utama': { id: 'Video 1', en: 'Video 1' },
+  'Main Video': { id: 'Video 1', en: 'Video 1' },
+  'Narasi / Dialog': { id: 'Narasi', en: 'Voice' },
+  'Narration / Voice': { id: 'Narasi', en: 'Voice' },
+  'Musik Latar': { id: 'Musik', en: 'Music' },
+  'Background Music': { id: 'Musik', en: 'Music' },
+};
+
+/**
+ * Returns a concise track label so track headers never truncate with ellipsis,
+ * including for projects saved with older verbose track names.
+ */
+export function formatCompactTrackLabel(
+  track: { nameId: string; nameEn: string },
+  locale: 'id' | 'en'
+): string {
+  const raw = locale === 'id' ? track.nameId : track.nameEn;
+  const mapped = COMPACT_TRACK_LABELS[raw];
+  return mapped ? mapped[locale] : raw;
+}
+

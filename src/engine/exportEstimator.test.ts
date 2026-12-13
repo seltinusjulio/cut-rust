@@ -5,6 +5,7 @@ import {
   createEmptyBlankProject,
   hasUsableInOutRange,
 } from './exportEstimator';
+import { computeZoomToFitPps, formatCompactTrackLabel } from './shortcuts';
 import { DEFAULT_TRACKS, INITIAL_MEDIA_ASSETS } from '../data/presets';
 import { validateProjectDocument } from './agentSchemaEngine';
 
@@ -75,4 +76,51 @@ test('createEmptyBlankProject creates a clean zero-clip project with zero audit 
   const audit = validateProjectDocument(blank);
   assert.equal(audit.errorCount, 0);
   assert.equal(audit.warningCount, 0);
+});
+
+test('computeZoomToFitPps fits duration into viewport and respects [36, 220] bounds', () => {
+  // Normal 18s timeline in 1040px viewport => (1040 - 40) / 18 = 55.5 -> 56
+  assert.equal(
+    computeZoomToFitPps({ viewportWidthPx: 1040, totalDurationSec: 18 }),
+    56
+  );
+  // Very short 3s timeline clamps at max 220
+  assert.equal(
+    computeZoomToFitPps({ viewportWidthPx: 1200, totalDurationSec: 3 }),
+    220
+  );
+  // Very long 120s timeline clamps at min 36
+  assert.equal(
+    computeZoomToFitPps({ viewportWidthPx: 1000, totalDurationSec: 120 }),
+    36
+  );
+  // Invalid viewport width gracefully defaults to 72
+  assert.equal(
+    computeZoomToFitPps({ viewportWidthPx: 0, totalDurationSec: 15 }),
+    72
+  );
+});
+
+test('formatCompactTrackLabel normalizes legacy verbose names and preserves custom names', () => {
+  assert.equal(
+    formatCompactTrackLabel(
+      { nameId: 'Subtitle & Lower 3rd', nameEn: 'Subtitle & Lower 3rd' },
+      'id'
+    ),
+    'Subtitle'
+  );
+  assert.equal(
+    formatCompactTrackLabel(
+      { nameId: 'Color Grading & LUT', nameEn: 'Color Grading & LUT' },
+      'en'
+    ),
+    'Color'
+  );
+  assert.equal(
+    formatCompactTrackLabel(
+      { nameId: 'Kamera B', nameEn: 'B-Cam' },
+      'id'
+    ),
+    'Kamera B'
+  );
 });

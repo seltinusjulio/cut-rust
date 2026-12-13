@@ -108,6 +108,8 @@ export interface Translations {
   assignToSelected: string;
   noMediaEmpty: string;
   noMediaInFilter: string;
+  mediaSearchPlaceholder: string;
+  mediaSearchNoResults: string;
   dragToTimelineHint: string;
 
   // Text presets tab
@@ -156,6 +158,10 @@ export interface Translations {
   proxyQuarter: string;
   proxyHalf: string;
   proxyFull: string;
+  previewQualityShort: string;
+  enterFullscreen: string;
+  exitFullscreen: string;
+  scaleHandleHint: string;
   safeGuides: string;
   compareLut: string;
   play: string;
@@ -173,6 +179,7 @@ export interface Translations {
   snapToggle: string;
   zoomIn: string;
   zoomOut: string;
+  zoomToFit: string;
   expandTimeline: string;
   collapseTimeline: string;
   toggleTrackVisibility: string;
@@ -264,6 +271,7 @@ export interface Translations {
 
   // Right Inspector
   inspectorTitle: string;
+  clipNameLabel: string;
   resolutionLabel: string;
   frameRateLabel: string;
   previewProxyLabel: string;
@@ -506,6 +514,8 @@ export const DICTIONARY: Record<Locale, Translations> = {
     assignToSelected: 'Ke Slot',
     noMediaEmpty: 'Belum ada media.',
     noMediaInFilter: 'Tidak ada berkas pada kategori ini.',
+    mediaSearchPlaceholder: 'Cari media…',
+    mediaSearchNoResults: 'Tidak ada media yang cocok.',
     dragToTimelineHint: 'Seret media langsung ke timeline atau slot.',
 
     textHeading: 'Preset Teks',
@@ -549,6 +559,10 @@ export const DICTIONARY: Record<Locale, Translations> = {
     proxyQuarter: '1/4',
     proxyHalf: '1/2',
     proxyFull: 'Penuh',
+    previewQualityShort: 'Pratinjau',
+    enterFullscreen: 'Layar Penuh',
+    exitFullscreen: 'Keluar Layar Penuh (Esc)',
+    scaleHandleHint: 'Seret untuk ubah skala',
     safeGuides: 'Garis Aman',
     compareLut: 'Bandingkan LUT',
     play: 'Putar',
@@ -565,6 +579,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     snapToggle: 'Snap',
     zoomIn: 'Perbesar Timeline',
     zoomOut: 'Perkecil Timeline',
+    zoomToFit: 'Pas ke Layar',
     expandTimeline: 'Perluas Timeline',
     collapseTimeline: 'Ciutkan Timeline',
     toggleTrackVisibility: 'Visibilitas Layer',
@@ -654,6 +669,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     settingsOpenDrawerBtn: 'Buka Panel Audit & Otomasi',
 
     inspectorTitle: 'Inspektor',
+    clipNameLabel: 'Nama Klip',
     resolutionLabel: 'Resolusi Master',
     frameRateLabel: 'Frame Rate',
     previewProxyLabel: 'Resolusi Preview Proxy',
@@ -892,6 +908,8 @@ export const DICTIONARY: Record<Locale, Translations> = {
     assignToSelected: 'To Slot',
     noMediaEmpty: 'No media imported.',
     noMediaInFilter: 'No files in this category.',
+    mediaSearchPlaceholder: 'Search media…',
+    mediaSearchNoResults: 'No matching media.',
     dragToTimelineHint: 'Drag media onto any clip or slot.',
 
     textHeading: 'Text Presets',
@@ -935,6 +953,10 @@ export const DICTIONARY: Record<Locale, Translations> = {
     proxyQuarter: '1/4',
     proxyHalf: '1/2',
     proxyFull: 'Full',
+    previewQualityShort: 'Preview',
+    enterFullscreen: 'Fullscreen',
+    exitFullscreen: 'Exit Fullscreen (Esc)',
+    scaleHandleHint: 'Drag to scale',
     safeGuides: 'Guides',
     compareLut: 'LUT Split',
     play: 'Play',
@@ -951,6 +973,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     snapToggle: 'Snap',
     zoomIn: 'Zoom In Timeline',
     zoomOut: 'Zoom Out Timeline',
+    zoomToFit: 'Fit to View',
     expandTimeline: 'Expand Timeline',
     collapseTimeline: 'Collapse Timeline',
     toggleTrackVisibility: 'Layer Visibility',
@@ -1040,6 +1063,7 @@ export const DICTIONARY: Record<Locale, Translations> = {
     settingsOpenDrawerBtn: 'Open Audit & Automation Panel',
 
     inspectorTitle: 'Inspector',
+    clipNameLabel: 'Clip Name',
     resolutionLabel: 'Master Resolution',
     frameRateLabel: 'Frame Rate',
     previewProxyLabel: 'Proxy Preview Resolution',

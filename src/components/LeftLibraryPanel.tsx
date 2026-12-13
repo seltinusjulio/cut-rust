@@ -14,8 +14,10 @@ import {
   Puzzle,
   RotateCcw,
   Save,
+  Search,
   Type,
   Upload,
+  X,
 } from 'lucide-react';
 import type {
   Clip,
@@ -136,6 +138,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   const [textCategory, setTextCategory] = useState<TextPresetCategory>('subtitle');
   const [mediaSubTab, setMediaSubTab] = useState<MediaSubTab>('assets');
   const [mediaFilter, setMediaFilter] = useState<MediaKindFilter>('all');
+  const [mediaSearchQuery, setMediaSearchQuery] = useState('');
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const templateInputRef = useRef<HTMLInputElement>(null);
   const nestedProjectInputRef = useRef<HTMLInputElement>(null);
@@ -176,9 +179,14 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
     selectedClip?.type === 'color' ? selectedClip : colorClips[0] ?? null;
   const isColorLayerSelected = Boolean(activeColorClip && selectedClip?.id === activeColorClip.id);
   const videoMediaAssets = media.filter((m) => m.kind !== 'audio');
+  const normalizedMediaSearch = mediaSearchQuery.trim().toLowerCase();
   const filteredMediaAssets = media.filter((m) => {
-    if (mediaFilter === 'visual') return m.kind !== 'audio';
-    if (mediaFilter === 'audio') return m.kind === 'audio';
+    if (mediaFilter === 'visual' && m.kind === 'audio') return false;
+    if (mediaFilter === 'audio' && m.kind !== 'audio') return false;
+    if (normalizedMediaSearch) {
+      const hay = `${m.name} ${m.codec ?? ''}`.toLowerCase();
+      if (!hay.includes(normalizedMediaSearch)) return false;
+    }
     return true;
   });
   const linkableProjects = savedProjects.filter(
@@ -765,6 +773,34 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                   </button>
                 </div>
 
+                {/* Quick Media Search Box */}
+                <div className="relative flex items-center">
+                  <Search
+                    aria-hidden="true"
+                    className="w-3 h-3 text-[#777777] dark:text-[#7E7E7E] absolute left-2 pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    data-testid="media-search-input"
+                    value={mediaSearchQuery}
+                    onChange={(e) => setMediaSearchQuery(e.target.value)}
+                    placeholder={t.mediaSearchPlaceholder}
+                    aria-label={t.mediaSearchPlaceholder}
+                    className="w-full pl-6 pr-6 py-1 rounded-xs text-[11px] bg-white dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#2A2A2A] text-[#1A1A1A] dark:text-[#E6E6E6] placeholder:text-[#888888] dark:placeholder:text-[#666666] outline-none focus:border-[#E59A3C]"
+                  />
+                  {mediaSearchQuery && (
+                    <button
+                      type="button"
+                      data-testid="media-search-clear"
+                      aria-label={t.cancelBtn}
+                      onClick={() => setMediaSearchQuery('')}
+                      className="absolute right-1.5 p-0.5 text-[#777777] hover:text-[#111111] dark:hover:text-[#EFEFEF] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+
                 <div
                   onDragOver={(e) => {
                     if (e.dataTransfer.types.includes('Files')) e.preventDefault();
@@ -781,7 +817,9 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                   {media.length === 0 ? (
                     <p className="text-xs text-[#777777] py-8 text-center">{t.noMediaEmpty}</p>
                   ) : filteredMediaAssets.length === 0 ? (
-                    <p className="text-[11px] text-[#777777] py-6 text-center">{t.noMediaInFilter}</p>
+                    <p className="text-[11px] text-[#777777] py-6 text-center">
+                      {normalizedMediaSearch ? t.mediaSearchNoResults : t.noMediaInFilter}
+                    </p>
                   ) : (
                     <div className="grid grid-cols-2 gap-2">
                       {filteredMediaAssets.map((asset) => {

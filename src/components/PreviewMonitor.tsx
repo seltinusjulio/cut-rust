@@ -3,6 +3,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Grid2x2,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   SkipBack,
@@ -98,6 +100,8 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
     y: false,
   });
   const [isDraggingTransform, setIsDraggingTransform] = useState(false);
+  const [isScalingTransform, setIsScalingTransform] = useState(false);
+  const [isTheaterFullscreen, setIsTheaterFullscreen] = useState(false);
 
   const stageBoxRef = useRef<HTMLDivElement>(null);
   const previewStageRef = useRef<HTMLDivElement>(null);
@@ -246,6 +250,20 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
     return () => el.removeEventListener('wheel', onWheel);
   }, [selectedClip, liveTransform, onUpdateClipTransform, onStepFrame]);
 
+  // Escape key exits Theater Fullscreen cleanly
+  useEffect(() => {
+    if (!isTheaterFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsTheaterFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [isTheaterFullscreen]);
+
   // Direct canvas drag for selected video/text transform X/Y with magnetic center snap
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!canDirectManipulate || !selectedClip || !liveTransform) return;
@@ -292,6 +310,7 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
     if (!canDirectManipulate || !selectedClip || !liveTransform) return;
     e.stopPropagation();
     e.preventDefault();
+    setIsScalingTransform(true);
     const startX = e.clientX;
     const startScale = liveTransform.scale;
 
@@ -301,6 +320,7 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
       onUpdateClipTransform(selectedClip.id, { scale: nextScale });
     };
     const onUp = () => {
+      setIsScalingTransform(false);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
     };
@@ -333,7 +353,12 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
   return (
     <section
       aria-label="Video Preview Monitor"
-      className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#E6E6E6] dark:bg-[#111111]"
+      data-fullscreen={isTheaterFullscreen ? 'true' : 'false'}
+      className={
+        isTheaterFullscreen
+          ? 'fixed inset-0 z-50 flex flex-col bg-[#E6E6E6] dark:bg-[#0D0D0D]'
+          : 'flex-1 min-w-0 min-h-0 flex flex-col bg-[#E6E6E6] dark:bg-[#111111]'
+      }
     >
       {/* Monitor Top Utility Strip */}
       <div className="h-8 shrink-0 px-3 flex items-center justify-between gap-3 border-b border-[#D6D6D6] dark:border-[#242424] bg-[#EFEFEF] dark:bg-[#161616] select-none">
@@ -348,32 +373,37 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* Lightweight Proxy Quality Selector */}
-          <div
-            role="group"
-            aria-label={t.previewProxyLabel}
-            className="flex items-center gap-0.5 p-0.5 rounded bg-[#E0E0E0] dark:bg-[#1E1E1E] border border-[#CCCCCC] dark:border-[#2B2B2B]"
-          >
-            {(
-              [
-                { id: 'quarter', label: t.proxyQuarter },
-                { id: 'half', label: t.proxyHalf },
-                { id: 'full', label: t.proxyFull },
-              ] as Array<{ id: PreviewQuality; label: string }>
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onChangePreviewQuality(opt.id)}
-                className={`px-2 py-0.5 rounded-xs text-[10px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                  project.settings.previewQuality === opt.id
-                    ? 'bg-white dark:bg-[#2F2F2F] text-[#111111] dark:text-[#F0F0F0]'
-                    : 'text-[#606060] dark:text-[#8E8E8E] hover:text-[#111111] dark:hover:text-[#DCDCDC]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          {/* Lightweight Proxy Quality Selector with quiet Pratinjau label */}
+          <div className="flex items-center gap-1.5" title={t.previewProxyLabel}>
+            <span className="hidden md:inline text-[10px] text-[#666666] dark:text-[#848484]">
+              {t.previewQualityShort}
+            </span>
+            <div
+              role="group"
+              aria-label={t.previewProxyLabel}
+              className="flex items-center gap-0.5 p-0.5 rounded bg-[#E0E0E0] dark:bg-[#1E1E1E] border border-[#CCCCCC] dark:border-[#2B2B2B]"
+            >
+              {(
+                [
+                  { id: 'quarter', label: t.proxyQuarter },
+                  { id: 'half', label: t.proxyHalf },
+                  { id: 'full', label: t.proxyFull },
+                ] as Array<{ id: PreviewQuality; label: string }>
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangePreviewQuality(opt.id)}
+                  className={`px-2 py-0.5 rounded-xs text-[10px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    project.settings.previewQuality === opt.id
+                      ? 'bg-white dark:bg-[#2F2F2F] text-[#111111] dark:text-[#F0F0F0]'
+                      : 'text-[#606060] dark:text-[#8E8E8E] hover:text-[#111111] dark:hover:text-[#DCDCDC]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Before/After LUT Split Wipe Toggle */}
@@ -408,6 +438,27 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
           >
             <Grid2x2 className="w-3 h-3" />
             <span className="hidden lg:inline">{t.safeGuides}</span>
+          </button>
+
+          {/* Theater / Fullscreen Monitor Toggle */}
+          <button
+            type="button"
+            data-testid="btn-preview-fullscreen"
+            onClick={() => setIsTheaterFullscreen((v) => !v)}
+            aria-pressed={isTheaterFullscreen}
+            aria-label={isTheaterFullscreen ? t.exitFullscreen : t.enterFullscreen}
+            title={isTheaterFullscreen ? t.exitFullscreen : t.enterFullscreen}
+            className={`p-1 rounded-xs border transition-colors cursor-pointer ${
+              isTheaterFullscreen
+                ? 'border-[#E59A3C] bg-[#E59A3C]/15 text-[#9C5C0E] dark:text-[#E59A3C]'
+                : 'border-[#CCCCCC] dark:border-[#2B2B2B] text-[#555555] dark:text-[#969696] hover:text-[#111111] dark:hover:text-[#E0E0E0]'
+            }`}
+          >
+            {isTheaterFullscreen ? (
+              <Minimize2 className="w-3.5 h-3.5" />
+            ) : (
+              <Maximize2 className="w-3.5 h-3.5" />
+            )}
           </button>
         </div>
       </div>
@@ -481,14 +532,41 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
             </div>
           )}
 
-          {/* Subtle Corner Scale Handle for Selected Video/Text Clip */}
-          {canDirectManipulate && selectedClip && liveTransform && (
+          {/* Selection Bounding Frame & Corner Scale Handle for Selected Visual Clip */}
+          {!isPlaying && !isTheaterFullscreen && canDirectManipulate && selectedClip && liveTransform && (
             <div
-              data-role="scale-handle"
-              onPointerDown={handleScaleHandleDown}
-              title={`${t.scale}: ${liveTransform.scale}%`}
-              className="absolute bottom-2 right-2 w-3.5 h-3.5 rounded-xs border border-[#E59A3C] bg-black/75 cursor-nwse-resize opacity-75 hover:opacity-100 transition-opacity"
-            />
+              data-testid="preview-selection-frame"
+              className="absolute inset-2 pointer-events-none border border-[#E59A3C]/50"
+            >
+              {/* Subtle Corner Brackets (Top-Left, Top-Right, Bottom-Left) */}
+              <span
+                aria-hidden="true"
+                className="absolute -top-[1px] -left-[1px] w-2.5 h-2.5 border-t-2 border-l-2 border-[#E59A3C]"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute -top-[1px] -right-[1px] w-2.5 h-2.5 border-t-2 border-r-2 border-[#E59A3C]"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute -bottom-[1px] -left-[1px] w-2.5 h-2.5 border-b-2 border-l-2 border-[#E59A3C]"
+              />
+
+              {/* Transient Transform Coordinates Readout while Dragging / Scaling */}
+              {(isDraggingTransform || isScalingTransform) && (
+                <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-xs bg-black/80 border border-[#E59A3C]/60 text-[9px] font-mono-tabular text-[#F5E6CC]">
+                  X {liveTransform.x} · Y {liveTransform.y} · {liveTransform.scale}%
+                </div>
+              )}
+
+              {/* Interactive Bottom-Right Scale Handle */}
+              <div
+                data-role="scale-handle"
+                onPointerDown={handleScaleHandleDown}
+                title={`${t.scale}: ${liveTransform.scale}% · ${t.scaleHandleHint}`}
+                className="pointer-events-auto absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-xs border-2 border-[#E59A3C] bg-[#141414] hover:bg-[#E59A3C] cursor-nwse-resize shadow-sm transition-colors"
+              />
+            </div>
           )}
 
           {/* Draggable LUT Split Wipe Handle */}

@@ -14,6 +14,7 @@ import {
   Link2,
   Lock,
   Magnet,
+  Maximize2,
   Music,
   Palette,
   Plus,
@@ -38,7 +39,11 @@ import type {
 } from '../types/editor';
 import type { Translations } from '../data/i18n';
 import { clamp, roundPrecision, snapTime, stepFrame } from '../engine/timecode';
-import { computeAnchoredTimelineZoom } from '../engine/shortcuts';
+import {
+  computeAnchoredTimelineZoom,
+  computeZoomToFitPps,
+  formatCompactTrackLabel,
+} from '../engine/shortcuts';
 import { DEFAULT_AUDIO_CONFIG, isTrackAudible } from '../engine/audioEngine';
 import { canRemoveTrack, moveClipsByDelta } from '../engine/timelineEngine';
 
@@ -722,7 +727,11 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
             <span className="hidden lg:inline">{t.addMarker}</span>
           </button>
 
-          <div className="flex items-center rounded-xs border border-[#CFCFCF] dark:border-[#2C2C2C] overflow-hidden ml-0.5">
+          <div
+            role="group"
+            aria-label={t.inOutRangeBadge}
+            className="flex items-center rounded-xs border border-[#CFCFCF] dark:border-[#2C2C2C] overflow-hidden ml-0.5"
+          >
             <button
               type="button"
               data-testid="btn-mark-in"
@@ -730,13 +739,13 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
               aria-pressed={inOutRange.inTime !== null}
               aria-label={t.markIn}
               title={t.markIn}
-              className={`px-1.5 py-0.5 text-[10px] font-mono-tabular font-bold transition-colors cursor-pointer ${
+              className={`px-1.5 py-0.5 text-[10px] font-mono-tabular font-semibold tracking-tight transition-colors cursor-pointer whitespace-nowrap ${
                 inOutRange.inTime !== null
                   ? 'bg-[#E59A3C]/25 text-[#9C5C0E] dark:text-[#E59A3C]'
                   : 'text-[#555555] dark:text-[#9A9A9A] hover:bg-[#DCDCDC] dark:hover:bg-[#252525]'
               }`}
             >
-              I
+              [ I
             </button>
             <button
               type="button"
@@ -745,13 +754,13 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
               aria-pressed={inOutRange.outTime !== null}
               aria-label={t.markOut}
               title={t.markOut}
-              className={`px-1.5 py-0.5 text-[10px] font-mono-tabular font-bold border-l border-[#CFCFCF] dark:border-[#2C2C2C] transition-colors cursor-pointer ${
+              className={`px-1.5 py-0.5 text-[10px] font-mono-tabular font-semibold tracking-tight border-l border-[#CFCFCF] dark:border-[#2C2C2C] transition-colors cursor-pointer whitespace-nowrap ${
                 inOutRange.outTime !== null
                   ? 'bg-[#E59A3C]/25 text-[#9C5C0E] dark:text-[#E59A3C]'
                   : 'text-[#555555] dark:text-[#9A9A9A] hover:bg-[#DCDCDC] dark:hover:bg-[#252525]'
               }`}
             >
-              O
+              O ]
             </button>
             {hasInOut && (
               <button
@@ -840,6 +849,27 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
               <div className="flex items-center gap-1">
                 <button
                   type="button"
+                  data-testid="btn-timeline-zoom-fit"
+                  aria-label={t.zoomToFit}
+                  title={t.zoomToFit}
+                  onClick={() => {
+                    const viewportW = timelineScrollRef.current?.clientWidth ?? 900;
+                    const nextPps = computeZoomToFitPps({
+                      viewportWidthPx: viewportW,
+                      totalDurationSec: totalDuration,
+                    });
+                    onZoomChange(nextPps);
+                    if (timelineScrollRef.current) {
+                      timelineScrollRef.current.scrollLeft = 0;
+                    }
+                  }}
+                  className="flex items-center gap-1 px-1.5 py-0.5 rounded-xs text-[10px] font-medium text-[#555555] dark:text-[#969696] hover:bg-[#DCDCDC] dark:hover:bg-[#252525] hover:text-[#111111] dark:hover:text-[#F0F0F0] transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Maximize2 className="w-3 h-3" />
+                  <span className="hidden xl:inline">{t.zoomToFit}</span>
+                </button>
+                <button
+                  type="button"
                   aria-label={t.zoomOut}
                   title={`${t.zoomOut} (-)`}
                   onClick={() => onZoomChange(Math.max(36, pixelsPerSecond - 16))}
@@ -849,6 +879,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 </button>
                 <input
                   type="range"
+                  data-testid="timeline-zoom-slider"
                   aria-label="Timeline zoom"
                   min={36}
                   max={220}
@@ -887,7 +918,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
         <div className="flex-1 min-h-0 flex overflow-hidden">
           {/* Track Headers Column (vertical scroll synced with clip lanes) */}
           <div className="w-[196px] shrink-0 border-r border-[#D6D6D6] dark:border-[#242424] bg-[#EBEBEB] dark:bg-[#151515] flex flex-col">
-            <div className="h-6 shrink-0 px-2.5 flex items-center justify-between text-[10px] font-mono-tabular text-[#666666] dark:text-[#7E7E7E] border-b border-[#D6D6D6] dark:border-[#242424]">
+            <div className="h-7 shrink-0 px-2.5 flex items-center justify-between text-[10px] font-mono-tabular text-[#666666] dark:text-[#7E7E7E] border-b border-[#D6D6D6] dark:border-[#242424]">
               <span>{t.timelineTitle}</span>
               {showRangeSpan && (
                 <span className="text-[9px] text-[#9C5C0E] dark:text-[#E59A3C]">
@@ -920,8 +951,11 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                       >
                         {track.code}
                       </span>
-                      <span className="text-[11px] font-medium text-[#2A2A2A] dark:text-[#C8C8C8] truncate">
-                        {locale === 'id' ? track.nameId : track.nameEn}
+                      <span
+                        title={locale === 'id' ? track.nameId : track.nameEn}
+                        className="text-[11px] font-medium text-[#2A2A2A] dark:text-[#C8C8C8] truncate"
+                      >
+                        {formatCompactTrackLabel(track, locale)}
                       </span>
                     </div>
                     <div className="flex items-center gap-0.5 shrink-0">
@@ -1024,7 +1058,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 ref={rulerRef}
                 data-testid="timeline-ruler"
                 onPointerDown={handleRulerPointerDown}
-                className="sticky top-0 z-30 h-6 relative border-b border-[#D4D4D4] dark:border-[#242424] bg-[#EFEFEF] dark:bg-[#171717] cursor-ew-resize"
+                className="sticky top-0 z-30 h-7 relative border-b border-[#D4D4D4] dark:border-[#242424] bg-[#EFEFEF] dark:bg-[#171717] cursor-ew-resize"
               >
                 {/* In/Out Range Highlight Bar on Ruler */}
                 {showRangeSpan && (
@@ -1056,12 +1090,14 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                   <div
                     key={tick.sec}
                     style={{ left: `${tick.sec * pixelsPerSecond}px` }}
-                    className="absolute top-0 bottom-0 flex flex-col justify-end pointer-events-none"
+                    className="absolute top-0 bottom-0 flex flex-col justify-between pointer-events-none"
                   >
-                    {tick.isMajor && (
-                      <span className="text-[9px] font-mono-tabular text-[#666666] dark:text-[#888888] pl-1 leading-none mb-0.5">
+                    {tick.isMajor ? (
+                      <span className="text-[9px] font-mono-tabular text-[#666666] dark:text-[#888888] pl-1 pt-0.5 leading-none">
                         {tick.sec}s
                       </span>
+                    ) : (
+                      <span />
                     )}
                     <div
                       className={`w-px ${
@@ -1073,7 +1109,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                   </div>
                 ))}
 
-                {/* Clickable Timeline Markers on Ruler */}
+                {/* Clickable Timeline Markers on Ruler (bottom strip so timestamps & playhead cap stay unobstructed) */}
                 {markers.map((marker) => {
                   const colorClasses =
                     marker.color === 'teal'
@@ -1083,12 +1119,13 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                         : marker.color === 'sky'
                           ? 'bg-sky-500 text-white'
                           : 'bg-[#2F8F83] text-white';
+                  const markerLeftPx = Math.max(4, marker.time * pixelsPerSecond + 2);
                   return (
                     <button
                       key={marker.id}
                       type="button"
                       data-testid={`timeline-marker-${marker.id}`}
-                      style={{ left: `${marker.time * pixelsPerSecond}px` }}
+                      style={{ left: `${markerLeftPx}px` }}
                       title={`${marker.label} (${marker.time.toFixed(2)}s) — ${t.removeMarkerHint}`}
                       onPointerDown={(e) => {
                         e.stopPropagation();
@@ -1102,7 +1139,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                         e.stopPropagation();
                         onRemoveMarker(marker.id);
                       }}
-                      className={`absolute top-0.5 ml-1 z-20 px-1.5 h-3.5 rounded-xs border border-black/35 text-[8px] font-mono-tabular font-bold leading-none flex items-center shadow-xs hover:brightness-110 cursor-pointer ${colorClasses}`}
+                      className={`absolute bottom-0.5 z-20 px-1.5 h-3.5 rounded-xs border border-black/35 text-[8px] font-mono-tabular font-bold leading-none flex items-center shadow-xs hover:brightness-110 cursor-pointer ${colorClasses}`}
                     >
                       {marker.label}
                     </button>
@@ -1719,7 +1756,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 style={{ transform: `translateX(${playheadPx}px)` }}
                 className="absolute top-0 bottom-0 left-0 w-px bg-[#E59A3C] pointer-events-none z-40"
               >
-                <div className="w-2.5 h-3 -ml-[4.5px] bg-[#E59A3C] rounded-b-xs" />
+                <div className="w-2 h-2.5 -ml-[3.5px] bg-[#E59A3C] rounded-b-xs" />
               </div>
             </div>
           </div>

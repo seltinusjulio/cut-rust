@@ -44,13 +44,13 @@ export const DEFAULT_COLOR_GRADE: ColorGradeConfig = {
 };
 
 export const DEFAULT_TRACKS: Track[] = [
-  { id: 'track-t2', code: 'T2', nameId: 'Judul & Promo', nameEn: 'Titles & Promo', type: 'text', visible: true, locked: false },
-  { id: 'track-t1', code: 'T1', nameId: 'Subtitle & Lower 3rd', nameEn: 'Subtitle & Lower 3rd', type: 'text', visible: true, locked: false },
-  { id: 'track-c1', code: 'C1', nameId: 'Color Grading & LUT', nameEn: 'Color Grading & LUT', type: 'color', visible: true, locked: false },
-  { id: 'track-v2', code: 'V2', nameId: 'Overlay / B-Roll', nameEn: 'Overlay / B-Roll', type: 'video', visible: true, locked: false },
-  { id: 'track-v1', code: 'V1', nameId: 'Video Utama', nameEn: 'Main Video', type: 'video', visible: true, locked: false },
-  { id: 'track-a1', code: 'A1', nameId: 'Narasi / Dialog', nameEn: 'Narration / Voice', type: 'audio', visible: true, locked: false, muted: false, solo: false, gain: 1 },
-  { id: 'track-a2', code: 'A2', nameId: 'Musik Latar', nameEn: 'Background Music', type: 'audio', visible: true, locked: false, muted: false, solo: false, gain: 1 },
+  { id: 'track-t2', code: 'T2', nameId: 'Judul', nameEn: 'Titles', type: 'text', visible: true, locked: false },
+  { id: 'track-t1', code: 'T1', nameId: 'Subtitle', nameEn: 'Subtitles', type: 'text', visible: true, locked: false },
+  { id: 'track-c1', code: 'C1', nameId: 'Warna', nameEn: 'Color', type: 'color', visible: true, locked: false },
+  { id: 'track-v2', code: 'V2', nameId: 'Overlay', nameEn: 'Overlay', type: 'video', visible: true, locked: false },
+  { id: 'track-v1', code: 'V1', nameId: 'Video 1', nameEn: 'Video 1', type: 'video', visible: true, locked: false },
+  { id: 'track-a1', code: 'A1', nameId: 'Narasi', nameEn: 'Voice', type: 'audio', visible: true, locked: false, muted: false, solo: false, gain: 1 },
+  { id: 'track-a2', code: 'A2', nameId: 'Musik', nameEn: 'Music', type: 'audio', visible: true, locked: false, muted: false, solo: false, gain: 1 },
 ];
 
 export const INITIAL_MEDIA_ASSETS: MediaAsset[] = [
