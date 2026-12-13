@@ -13,6 +13,7 @@ import type {
   PreviewQuality,
   ProjectDocument,
   ProjectSettings,
+  ResolutionPresetId,
   RustCutAgentBridge,
   TemplateDocument,
   TextPresetDefinition,
@@ -126,9 +127,10 @@ import { LeftLibraryPanel } from './components/LeftLibraryPanel';
 import { PreviewMonitor } from './components/PreviewMonitor';
 import { PrecisionInspector } from './components/PrecisionInspector';
 import { TimelinePanel } from './components/TimelinePanel';
-import { ExportModal } from './components/ExportModal';
+import { ExportModal, type RenderVideoOptions } from './components/ExportModal';
 import { PluginBuilderModal } from './components/PluginBuilderModal';
 import { AgentSchemaModal, AuditAutomationDrawer } from './components/AgentBridgeModal';
+import { createEmptyBlankProject } from './engine/exportEstimator';
 
 const RECENT_STORAGE_KEY = 'rustcut_recent_projects_v1';
 const TAB_ORDER: LeftPanelTab[] = ['templates', 'media', 'text', 'transitions', 'color', 'plugins'];
@@ -152,62 +154,18 @@ function createInitialProject(): ProjectDocument {
   );
 }
 
-function createBlankProject(locale: Locale): ProjectDocument {
-  const firstMedia = INITIAL_MEDIA_ASSETS[0];
-  return {
-    fileType: 'rustcut-project',
-    schemaVersion: '1.0.0',
-    id: `proj_blank_${Date.now()}`,
-    name: locale === 'id' ? 'Proyek Baru 4K' : 'Untitled 4K Project',
-    updatedAt: new Date().toISOString(),
-    settings: {
-      resolutionId: '4k-uhd',
-      fps: 30,
-      previewQuality: 'half',
-      showSafeGuides: false,
-      snapEnabled: true,
-    },
-    tracks: DEFAULT_TRACKS.map((tr) => ({ ...tr })),
-    clips: [
-      {
-        id: `clip_v1_${Date.now()}`,
-        trackId: 'track-v1',
-        type: 'video',
-        name: firstMedia.name,
-        mediaId: firstMedia.id,
-        startTime: 0,
-        duration: 5.0,
-        trimIn: 0,
-        speed: 1,
-        transform: { ...DEFAULT_TRANSFORM },
-        transitionIn: 'none',
-        transitionInDuration: 0,
-        transitionOut: 'none',
-        transitionOutDuration: 0,
-        transitionEasing: 'ease-in-out',
-        activePluginIds: [],
-      },
-      {
-        id: `clip_c1_${Date.now() + 1}`,
-        trackId: 'track-c1',
-        type: 'color',
-        name: 'Color Grade & LUT',
-        startTime: 0,
-        duration: 5.0,
-        trimIn: 0,
-        speed: 1,
-        transform: { ...DEFAULT_TRANSFORM },
-        transitionIn: 'none',
-        transitionInDuration: 0,
-        transitionOut: 'none',
-        transitionOutDuration: 0,
-        transitionEasing: 'linear',
-        colorGrade: { ...DEFAULT_COLOR_GRADE, lutId: 'none' },
-        activePluginIds: [],
-      },
-    ],
-    media: INITIAL_MEDIA_ASSETS.map((m) => ({ ...m })),
-  };
+function createBlankProject(
+  locale: Locale,
+  resolutionId: ResolutionPresetId = '4k-uhd',
+  fps: 24 | 30 | 60 = 30
+): ProjectDocument {
+  return createEmptyBlankProject({
+    locale,
+    resolutionId,
+    fps,
+    tracks: DEFAULT_TRACKS,
+    media: INITIAL_MEDIA_ASSETS,
+  });
 }
 
 function loadRecentProjects(): RecentProjectEntry[] {
@@ -262,16 +220,25 @@ export default function App() {
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportModalInitialTab, setExportModalInitialTab] = useState<'video' | 'files'>('video');
   const [pluginModalOpen, setPluginModalOpen] = useState(false);
   const [templateGalleryModalOpen, setTemplateGalleryModalOpen] = useState(false);
   const [automationDrawerOpen, setAutomationDrawerOpen] = useState(false);
   const [agentSchemaModalOpen, setAgentSchemaModalOpen] = useState(false);
   const [globalFileDragActive, setGlobalFileDragActive] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [hasVisitedWorkspace, setHasVisitedWorkspace] = useState<boolean>(() => !showOnboarding);
+  const [lastSavedSnapshot, setLastSavedSnapshot] = useState<ProjectDocument>(() => history.present);
 
   const project = history.present;
+  const hasUnsavedChanges = project !== lastSavedSnapshot;
   const canUndo = history.past.length > 0;
   const canRedo = history.future.length > 0;
+
+  const openExportModal = useCallback((tab: 'video' | 'files' = 'video') => {
+    setExportModalInitialTab(tab);
+    setExportModalOpen(true);
+  }, []);
 
   const setSelectedClipId = useCallback((id: string | null) => {
     setSelectedClipIds(id ? [id] : []);
@@ -321,6 +288,13 @@ export default function App() {
     () =>
       project.clips
         .filter((c) => c.type === 'video' && Boolean(c.slotId) && !c.linkedProjectId)
+        .sort((a, b) => a.startTime - b.startTime),
+    [project.clips]
+  );
+  const textSlotClips = useMemo(
+    () =>
+      project.clips
+        .filter((c) => c.type === 'text')
         .sort((a, b) => a.startTime - b.startTime),
     [project.clips]
   );
@@ -869,6 +843,7 @@ export default function App() {
     (tpl: TemplateDocument) => {
       setIsPlaying(false);
       setPlaybackRate(1);
+      setAutomationDrawerOpen(false);
       const userUploads = project.media.filter((m) => m.isUserUploaded);
       const mergedMedia = [
         ...INITIAL_MEDIA_ASSETS.map((m) => ({ ...m })),
@@ -880,8 +855,11 @@ export default function App() {
         locale === 'id' ? tpl.nameId : tpl.nameEn
       );
       setHistory(createHistory(nextProject));
+      setLastSavedSnapshot(nextProject);
       setSelectedClipId(nextProject.clips[0]?.id ?? null);
+      setLeftTab('templates');
       setCurrentTime(0.8);
+      setHasVisitedWorkspace(true);
       setShowOnboarding(false);
       recordRecentProject(nextProject);
       showToast(`${t.templateAppliedNotice}: ${locale === 'id' ? tpl.nameId : tpl.nameEn}`);
@@ -889,27 +867,38 @@ export default function App() {
     [project.media, locale, recordRecentProject, showToast, t.templateAppliedNotice]
   );
 
-  const handleStartBlankProject = useCallback(() => {
-    setIsPlaying(false);
-    setPlaybackRate(1);
-    const blank = createBlankProject(locale);
-    setHistory(createHistory(blank));
-    setSelectedClipId(blank.clips[0]?.id ?? null);
-    setCurrentTime(0);
-    setShowOnboarding(false);
-    recordRecentProject(blank);
-  }, [locale, recordRecentProject]);
+  const handleStartBlankProject = useCallback(
+    (resolutionId: ResolutionPresetId = '4k-uhd', fps: 24 | 30 | 60 = 30) => {
+      setIsPlaying(false);
+      setPlaybackRate(1);
+      setAutomationDrawerOpen(false);
+      const blank = createBlankProject(locale, resolutionId, fps);
+      setHistory(createHistory(blank));
+      setLastSavedSnapshot(blank);
+      setSelectedClipId(null);
+      setLeftTab('media');
+      setCurrentTime(0);
+      setHasVisitedWorkspace(true);
+      setShowOnboarding(false);
+      recordRecentProject(blank);
+    },
+    [locale, recordRecentProject, setSelectedClipId]
+  );
 
   const handleOpenRecentProject = useCallback(
     (entry: RecentProjectEntry) => {
+      setAutomationDrawerOpen(false);
       const savedMatch = savedProjects.find((p) => p.id === entry.id);
       if (savedMatch) {
         setIsPlaying(false);
         setPlaybackRate(1);
         const synced = syncProjectLinkedClips(savedMatch, linkedProjectsMap);
         setHistory(createHistory(synced));
+        setLastSavedSnapshot(synced);
         setSelectedClipIds(synced.clips[0] ? [synced.clips[0].id] : []);
+        setLeftTab(synced.templateOriginId ? 'templates' : 'media');
         setCurrentTime(synced.id === DEMO_STAGE2_LIVELINK_ID ? 2.8 : 0.8);
+        setHasVisitedWorkspace(true);
         setShowOnboarding(false);
         return;
       }
@@ -921,12 +910,15 @@ export default function App() {
           entry.name
         );
         setHistory(createHistory(nextProject));
+        setLastSavedSnapshot(nextProject);
         setSelectedClipId(nextProject.clips[0]?.id ?? null);
+        setLeftTab('templates');
         setCurrentTime(0.8);
       }
+      setHasVisitedWorkspace(true);
       setShowOnboarding(false);
     },
-    [savedProjects, linkedProjectsMap, templates]
+    [savedProjects, linkedProjectsMap, templates, setSelectedClipId]
   );
 
   // Import local video / image / audio files into media bin (decoding real audio waveform peaks asynchronously)
@@ -1689,10 +1681,14 @@ export default function App() {
       if (!target) return;
       setIsPlaying(false);
       setPlaybackRate(1);
+      setAutomationDrawerOpen(false);
       const synced = syncProjectLinkedClips(target, linkedProjectsMap);
       setHistory(createHistory(synced));
+      setLastSavedSnapshot(synced);
       setSelectedClipIds(synced.clips[0] ? [synced.clips[0].id] : []);
+      setLeftTab(synced.templateOriginId ? 'templates' : 'media');
       setCurrentTime(synced.id === DEMO_STAGE2_LIVELINK_ID ? 2.8 : 0.8);
+      setHasVisitedWorkspace(true);
       setShowOnboarding(false);
       recordRecentProject(synced);
       showToast(`${synced.name}`);
@@ -1712,6 +1708,7 @@ export default function App() {
   const handleDownloadProjectFile = useCallback(() => {
     const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'rustcut_project';
     downloadTextFile(`${slug}.rcproj`, serializeProjectFile(project));
+    setLastSavedSnapshot(project);
     recordRecentProject(project);
     showToast(`${slug}.rcproj saved`);
   }, [project, recordRecentProject, showToast]);
@@ -1750,9 +1747,13 @@ export default function App() {
     async (file: File) => {
       try {
         const parsed = parseProjectFile(await file.text());
+        setAutomationDrawerOpen(false);
         setHistory(createHistory(parsed));
+        setLastSavedSnapshot(parsed);
         setSelectedClipId(parsed.clips[0]?.id ?? null);
+        setLeftTab(parsed.templateOriginId ? 'templates' : 'media');
         setCurrentTime(0);
+        setHasVisitedWorkspace(true);
         setShowOnboarding(false);
         recordRecentProject(parsed);
         showToast(`Opened ${parsed.name} (.rcproj)`);
@@ -1760,7 +1761,7 @@ export default function App() {
         showToast(err instanceof Error ? err.message : 'Invalid .rcproj file');
       }
     },
-    [recordRecentProject, showToast]
+    [recordRecentProject, setSelectedClipId, showToast]
   );
 
   // Third-party .rcplug plugins
@@ -1912,6 +1913,10 @@ export default function App() {
       const keyLower = e.key.toLowerCase();
 
       if (e.key === 'Escape') {
+        if (templateGalleryModalOpen) {
+          setTemplateGalleryModalOpen(false);
+          return;
+        }
         if (shortcutsModalOpen) {
           setShortcutsModalOpen(false);
           return;
@@ -1989,7 +1994,8 @@ export default function App() {
         }
         if (keyLower === 'e') {
           e.preventDefault();
-          setExportModalOpen((v) => !v);
+          if (exportModalOpen) setExportModalOpen(false);
+          else openExportModal('video');
           return;
         }
         if (keyLower === 'd') {
@@ -2169,9 +2175,11 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     showOnboarding,
+    templateGalleryModalOpen,
     shortcutsModalOpen,
     settingsModalOpen,
     exportModalOpen,
+    openExportModal,
     pluginModalOpen,
     automationDrawerOpen,
     agentSchemaModalOpen,
@@ -2219,7 +2227,7 @@ export default function App() {
   }, [project.name]);
 
   const handleRenderWebmVideo = useCallback(
-    async (onProgress: (pct: number) => void) => {
+    async (onProgress: (pct: number) => void, options: RenderVideoOptions) => {
       const renderCanvas = document.createElement('canvas');
       const dims = getPreviewCanvasDimensions(resolutionSpec, 'full');
       renderCanvas.width = dims.width;
@@ -2250,7 +2258,7 @@ export default function App() {
 
       const recorder = new MediaRecorder(combinedStream, {
         mimeType,
-        videoBitsPerSecond: 8_000_000,
+        videoBitsPerSecond: options.videoBitsPerSecond,
       });
 
       const chunks: BlobPart[] = [];
@@ -2274,12 +2282,8 @@ export default function App() {
       recorder.start();
       const fps = Math.min(30, project.settings.fps);
       const stepSec = 1 / fps;
-      const renderStart = projectInOutRange.inTime !== null ? Math.max(0, projectInOutRange.inTime) : 0;
-      const rawEnd =
-        projectInOutRange.outTime !== null && projectInOutRange.outTime > renderStart
-          ? Math.min(totalDuration, projectInOutRange.outTime)
-          : totalDuration;
-      const renderEnd = Math.min(rawEnd, renderStart + 14);
+      const renderStart = clamp(options.startTime, 0, totalDuration);
+      const renderEnd = clamp(options.endTime, renderStart + 0.1, totalDuration);
       const renderSpan = Math.max(0.1, renderEnd - renderStart);
 
       try {
@@ -2322,7 +2326,6 @@ export default function App() {
       plugins,
       resolutionSpec,
       totalDuration,
-      projectInOutRange,
       masterVolume,
       masterMuted,
     ]
@@ -2563,10 +2566,34 @@ export default function App() {
   }, []);
 
   const demoProjectEntries = useMemo<DemoProjectEntry[]>(() => {
-    const curatedOrder: Array<{ id: string; tagId: string; tagEn: string }> = [
-      { id: DEMO_STAGE2_LIVELINK_ID, tagId: 'Live Link', tagEn: 'Live Link' },
-      { id: SEED_STAGE1_PROJECT_ID, tagId: 'A-Roll Master', tagEn: 'A-Roll Master' },
-      { id: DEMO_AUDIT_WORKSHOP_ID, tagId: 'Audit & Auto-Fix', tagEn: 'Audit & Auto-Fix' },
+    const curatedOrder: Array<{
+      id: string;
+      labelId: string;
+      labelEn: string;
+      tagId: string;
+      tagEn: string;
+    }> = [
+      {
+        id: DEMO_STAGE2_LIVELINK_ID,
+        labelId: 'Kompilasi Live Link',
+        labelEn: 'Live Link Compilation',
+        tagId: 'Proyek Tertaut',
+        tagEn: 'Linked Project',
+      },
+      {
+        id: SEED_STAGE1_PROJECT_ID,
+        labelId: 'Rekaman Utama (A-Roll)',
+        labelEn: 'Main Footage (A-Roll)',
+        tagId: 'Proyek Sumber',
+        tagEn: 'Source Project',
+      },
+      {
+        id: DEMO_AUDIT_WORKSHOP_ID,
+        labelId: 'Latihan Audit Timeline',
+        labelEn: 'Timeline Audit Sandbox',
+        tagId: 'Perbaikan Otomatis',
+        tagEn: 'Auto-Fix Demo',
+      },
     ];
     const entries: DemoProjectEntry[] = [];
     for (const item of curatedOrder) {
@@ -2580,7 +2607,7 @@ export default function App() {
           : '1080p';
       entries.push({
         id: found.id,
-        name: found.name,
+        name: locale === 'id' ? item.labelId : item.labelEn,
         meta: `${locale === 'id' ? item.tagId : item.tagEn} · ${dur}s · ${resTag}`,
       });
     }
@@ -2594,6 +2621,11 @@ export default function App() {
           templates={templates}
           demoProjects={demoProjectEntries}
           recentProjects={recentProjects}
+          activeProjectName={hasVisitedWorkspace ? project.name : undefined}
+          activeProjectHasUnsavedChanges={hasVisitedWorkspace && hasUnsavedChanges}
+          onResumeActiveProject={
+            hasVisitedWorkspace ? () => setShowOnboarding(false) : undefined
+          }
           locale={locale}
           t={t}
           onStartFromTemplate={handleApplyTemplate}
@@ -2608,6 +2640,7 @@ export default function App() {
         <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#F2F2F2] dark:bg-[#121212] text-[#1A1A1A] dark:text-[#E2E2E2]">
           <TopBar
             projectName={project.name}
+            hasUnsavedChanges={hasUnsavedChanges}
             onProjectNameChange={(name) =>
               updateProjectContinuous((prev) => ({ ...prev, name }))
             }
@@ -2630,11 +2663,15 @@ export default function App() {
             onToggleTimeline={() => setTimelineCollapsed((v) => !v)}
             onGoHome={() => {
               setIsPlaying(false);
+              setHasVisitedWorkspace(true);
               recordRecentProject(project);
               setShowOnboarding(true);
             }}
+            onNewBlankProject={() => handleStartBlankProject()}
+            onOpenProjectFile={handleImportProjectFile}
+            onOpenTemplateGallery={() => setTemplateGalleryModalOpen(true)}
             onSaveProject={handleDownloadProjectFile}
-            onSaveTemplate={() => setExportModalOpen(true)}
+            onSaveTemplate={() => openExportModal('files')}
             onOpenSettings={() => setSettingsModalOpen(true)}
             onOpenShortcuts={() => setShortcutsModalOpen(true)}
             automationDrawerOpen={automationDrawerOpen}
@@ -2642,7 +2679,7 @@ export default function App() {
             onOpenSchemaModal={() => setAgentSchemaModalOpen(true)}
             auditErrorCount={projectAuditReport.errorCount}
             auditWarningCount={projectAuditReport.warningCount}
-            onOpenExportModal={() => setExportModalOpen(true)}
+            onOpenExportModal={openExportModal}
             t={t}
           />
 
@@ -2659,12 +2696,13 @@ export default function App() {
                   templates={templates}
                   activeTemplateId={project.templateOriginId}
                   onOpenTemplateGallery={() => setTemplateGalleryModalOpen(true)}
-                  onSaveAsTemplate={() => setExportModalOpen(true)}
+                  onSaveAsTemplate={() => openExportModal('files')}
                   onImportTemplateFile={handleImportTemplateFile}
                   media={project.media}
                   onImportLocalMedia={handleImportLocalMedia}
                   onAddMediaToTimeline={(asset) => handleAddMediaToTimeline(asset)}
                   videoSlotClips={videoSlotClips}
+                  textSlotClips={textSlotClips}
                   selectedClip={selectedClip}
                   onSelectSlotClip={(clipId, startTime) => {
                     setIsPlaying(false);
@@ -2680,6 +2718,11 @@ export default function App() {
                   }}
                   onReplaceClipMedia={handleReplaceClipMedia}
                   onReplaceSlotWithLocalFile={handleReplaceSlotWithLocalFile}
+                  onUpdateTextSlot={(clipId, patch) =>
+                    handleUpdateClip(clipId, (c) =>
+                      c.text ? { ...c, text: { ...c.text, ...patch } } : c
+                    )
+                  }
                   onAddTextPreset={(preset) => handleAddTextPreset(preset)}
                   onApplyTextPresetToSelected={handleApplyTextPresetToSelected}
                   onImportSubtitleFile={handleImportSubtitleFile}
@@ -2700,7 +2743,10 @@ export default function App() {
                   currentProjectId={project.id}
                   savedProjects={savedProjects}
                   linkedProjectsMap={linkedProjectsMap}
-                  onSaveCurrentProjectToLibrary={handleSaveCurrentProjectToLibrary}
+                  onSaveCurrentProjectToLibrary={() => {
+                    handleSaveCurrentProjectToLibrary();
+                    setLastSavedSnapshot(project);
+                  }}
                   onAddNestedProjectToTimeline={(projId) => handleAddNestedProjectToTimeline(projId)}
                   onImportRcprojAsNested={handleImportRcprojAsNested}
                 />
@@ -2953,8 +2999,11 @@ export default function App() {
 
           <ExportModal
             open={exportModalOpen}
+            initialTab={exportModalInitialTab}
             onClose={() => setExportModalOpen(false)}
             project={project}
+            totalDuration={totalDuration}
+            inOutRange={projectInOutRange}
             onDownloadProjectFile={handleDownloadProjectFile}
             onDownloadTemplateFile={handleDownloadTemplateFile}
             onExportSrt={handleExportSrt}

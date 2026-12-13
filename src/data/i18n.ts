@@ -11,6 +11,10 @@ export interface Translations {
   onboardingNoRecent: string;
   onboardingChooseTemplate: string;
   onboardingChooseHint: string;
+  onboardingResumeActive: string;
+  onboardingResumeHint: string;
+  onboardingBlankPresetTitle: string;
+  onboardingDropHint: string;
   catAll: string;
   catCinematic: string;
   catPromo: string;
@@ -23,6 +27,12 @@ export interface Translations {
   menuFile: string;
   menuEdit: string;
   menuSettings: string;
+  menuNewBlankProject: string;
+  menuOpenProjectFile: string;
+  menuChangeTemplate: string;
+  menuRenderVideo: string;
+  unsavedChangesLabel: string;
+  savedStatusLabel: string;
   undo: string;
   redo: string;
   projectTitle: string;
@@ -76,6 +86,11 @@ export interface Translations {
   slotStatusReplaced: string;
   slotResetToDefault: string;
   slotDropHint: string;
+  slotSubtabVideo: string;
+  slotSubtabText: string;
+  activeTextSlots: string;
+  noTextSlotsHint: string;
+  textSlotDropHint: string;
   confirmApplyTemplateTitle: string;
   confirmApplyTemplateDesc: string;
   confirmApplyTemplateBtn: string;
@@ -346,6 +361,18 @@ export interface Translations {
   exportTabWindows: string;
   renderVideoTitle: string;
   renderVideoDesc: string;
+  exportRangeLabel: string;
+  exportRangeFull: string;
+  exportRangeInOut: string;
+  exportRangeNoInOutHint: string;
+  exportQualityLabel: string;
+  exportQualityHigh: string;
+  exportQualityBalanced: string;
+  exportQualityCompact: string;
+  exportEstSizeLabel: string;
+  exportDurationLabel: string;
+  exportEmptyTimelineWarning: string;
+  exportRenderSuccess: string;
   startRenderBtn: string;
   renderingProgress: string;
   exportFramePng: string;
@@ -387,6 +414,10 @@ export const DICTIONARY: Record<Locale, Translations> = {
     onboardingNoRecent: 'Belum ada proyek tersimpan.',
     onboardingChooseTemplate: 'Mulai dari Template',
     onboardingChooseHint: 'Susunan klip, teks, transisi, dan layer LUT sudah siap — tinggal isi sumber video Anda.',
+    onboardingResumeActive: 'Lanjutkan Proyek Aktif',
+    onboardingResumeHint: 'Kembali ke ruang edit terakhir',
+    onboardingBlankPresetTitle: 'Format Proyek Kosong',
+    onboardingDropHint: 'Tarik & lepas berkas proyek, template, video, atau audio ke jendela ini.',
     catAll: 'Semua',
     catCinematic: 'Sinematik',
     catPromo: 'Promosi',
@@ -398,6 +429,12 @@ export const DICTIONARY: Record<Locale, Translations> = {
     menuFile: 'Berkas',
     menuEdit: 'Sunting',
     menuSettings: 'Pengaturan',
+    menuNewBlankProject: 'Proyek Baru (Kosong)',
+    menuOpenProjectFile: 'Buka Proyek (.rcproj)…',
+    menuChangeTemplate: 'Ganti Template…',
+    menuRenderVideo: 'Render Video…',
+    unsavedChangesLabel: 'Belum disimpan',
+    savedStatusLabel: 'Tersimpan',
     undo: 'Urungkan (Ctrl+Z)',
     redo: 'Ulangi (Ctrl+Y)',
     projectTitle: 'Nama Proyek',
@@ -448,6 +485,11 @@ export const DICTIONARY: Record<Locale, Translations> = {
     slotStatusReplaced: 'Terganti',
     slotResetToDefault: 'Kembalikan ke media bawaan template',
     slotDropHint: 'Klik slot untuk lompat ke klip · seret media untuk mengganti.',
+    slotSubtabVideo: 'Video',
+    slotSubtabText: 'Teks',
+    activeTextSlots: 'Slot Teks Template',
+    noTextSlotsHint: 'Template ini tidak memiliki layer teks. Tambahkan teks dari tab Teks.',
+    textSlotDropHint: 'Ketik langsung untuk mengubah teks, atau klik kartu untuk mengatur gaya di Inspektor.',
     confirmApplyTemplateTitle: 'Ganti timeline dengan template',
     confirmApplyTemplateDesc: 'Seluruh klip dan susunan pada timeline saat ini akan diganti oleh template pilihan Anda.',
     confirmApplyTemplateBtn: 'Terapkan & Ganti Timeline',
@@ -708,6 +750,18 @@ export const DICTIONARY: Record<Locale, Translations> = {
     exportTabWindows: 'Rilis Windows (Rust)',
     renderVideoTitle: 'Render Master Video',
     renderVideoDesc: 'Merekam komposisi timeline lengkap dengan transisi, teks, dan layer Color/LUT.',
+    exportRangeLabel: 'Rentang Render',
+    exportRangeFull: 'Seluruh Timeline',
+    exportRangeInOut: 'Rentang In–Out',
+    exportRangeNoInOutHint: 'Tandai In (I) & Out (O) di timeline untuk merender sebagian.',
+    exportQualityLabel: 'Kualitas Video',
+    exportQualityHigh: 'Tinggi (Master)',
+    exportQualityBalanced: 'Seimbang (Web)',
+    exportQualityCompact: 'Ringan (Pratinjau)',
+    exportEstSizeLabel: 'Estimasi',
+    exportDurationLabel: 'Durasi',
+    exportEmptyTimelineWarning: 'Timeline masih kosong. Tambahkan minimal 1 klip sebelum merender.',
+    exportRenderSuccess: 'Render selesai — berkas .webm berhasil diunduh',
     startRenderBtn: 'Render Video (.webm)',
     renderingProgress: 'Merender...',
     exportFramePng: 'Frame PNG',
@@ -746,6 +800,10 @@ export const DICTIONARY: Record<Locale, Translations> = {
     onboardingNoRecent: 'No saved projects yet.',
     onboardingChooseTemplate: 'Start from a Template',
     onboardingChooseHint: 'Pre-timed clips, typography, transitions, and LUT layers ready for your footage.',
+    onboardingResumeActive: 'Resume Active Project',
+    onboardingResumeHint: 'Return to your open edit workspace',
+    onboardingBlankPresetTitle: 'Blank Project Format',
+    onboardingDropHint: 'Drag & drop project, template, video, or audio files anywhere here.',
     catAll: 'All',
     catCinematic: 'Cinematic',
     catPromo: 'Commercial',
@@ -757,6 +815,12 @@ export const DICTIONARY: Record<Locale, Translations> = {
     menuFile: 'File',
     menuEdit: 'Edit',
     menuSettings: 'Settings',
+    menuNewBlankProject: 'New Blank Project',
+    menuOpenProjectFile: 'Open Project (.rcproj)…',
+    menuChangeTemplate: 'Change Template…',
+    menuRenderVideo: 'Render Video…',
+    unsavedChangesLabel: 'Unsaved',
+    savedStatusLabel: 'Saved',
     undo: 'Undo (Ctrl+Z)',
     redo: 'Redo (Ctrl+Y)',
     projectTitle: 'Project Name',
@@ -807,6 +871,11 @@ export const DICTIONARY: Record<Locale, Translations> = {
     slotStatusReplaced: 'Replaced',
     slotResetToDefault: 'Restore template default footage',
     slotDropHint: 'Click a slot to jump to it · drop media to replace.',
+    slotSubtabVideo: 'Video',
+    slotSubtabText: 'Text',
+    activeTextSlots: 'Template Text Slots',
+    noTextSlotsHint: 'This template has no text layers. Add text from the Text tab.',
+    textSlotDropHint: 'Type directly to edit copy, or click a card to fine-tune style in Inspector.',
     confirmApplyTemplateTitle: 'Replace timeline with template',
     confirmApplyTemplateDesc: 'All clips and layers in the current timeline will be replaced by the selected template.',
     confirmApplyTemplateBtn: 'Apply & Replace Timeline',
@@ -1067,6 +1136,18 @@ export const DICTIONARY: Record<Locale, Translations> = {
     exportTabWindows: 'Windows Build (Rust)',
     renderVideoTitle: 'Master Video Render',
     renderVideoDesc: 'Records the full timeline composition including transitions, text overlays, and Color/LUT layers.',
+    exportRangeLabel: 'Render Range',
+    exportRangeFull: 'Full Timeline',
+    exportRangeInOut: 'In–Out Range',
+    exportRangeNoInOutHint: 'Set In (I) & Out (O) points on the timeline to render a range.',
+    exportQualityLabel: 'Video Quality',
+    exportQualityHigh: 'High (Master)',
+    exportQualityBalanced: 'Balanced (Web)',
+    exportQualityCompact: 'Compact (Preview)',
+    exportEstSizeLabel: 'Est. Size',
+    exportDurationLabel: 'Span',
+    exportEmptyTimelineWarning: 'Timeline is empty. Add at least 1 clip before rendering.',
+    exportRenderSuccess: 'Render complete — .webm downloaded',
     startRenderBtn: 'Render Video (.webm)',
     renderingProgress: 'Rendering...',
     exportFramePng: 'PNG Frame',

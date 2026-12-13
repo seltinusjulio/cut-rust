@@ -1,5 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
+  ArrowRight,
+  ChevronDown,
   Clock,
   FilePlus2,
   FolderOpen,
@@ -8,8 +10,9 @@ import {
   Settings,
   Upload,
 } from 'lucide-react';
-import type { Locale, TemplateDocument } from '../types/editor';
+import type { Locale, ResolutionPresetId, TemplateDocument } from '../types/editor';
 import type { Translations } from '../data/i18n';
+import { BLANK_PROJECT_PRESETS } from '../engine/exportEstimator';
 
 export interface RecentProjectEntry {
   id: string;
@@ -30,10 +33,13 @@ interface OnboardingScreenProps {
   templates: TemplateDocument[];
   demoProjects: DemoProjectEntry[];
   recentProjects: RecentProjectEntry[];
+  activeProjectName?: string;
+  activeProjectHasUnsavedChanges?: boolean;
+  onResumeActiveProject?: () => void;
   locale: Locale;
   t: Translations;
   onStartFromTemplate: (template: TemplateDocument) => void;
-  onStartBlankProject: () => void;
+  onStartBlankProject: (resolutionId?: ResolutionPresetId, fps?: 24 | 30 | 60) => void;
   onOpenDemoProject: (projectId: string) => void;
   onOpenRecentProject: (entry: RecentProjectEntry) => void;
   onImportProjectFile: (file: File) => void;
@@ -45,6 +51,9 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   templates,
   demoProjects,
   recentProjects,
+  activeProjectName,
+  activeProjectHasUnsavedChanges = false,
+  onResumeActiveProject,
   locale,
   t,
   onStartFromTemplate,
@@ -56,6 +65,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   onOpenSettings,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<'all' | TemplateDocument['category']>('all');
+  const [blankPresetsOpen, setBlankPresetsOpen] = useState(false);
   const projInputRef = useRef<HTMLInputElement>(null);
   const tplInputRef = useRef<HTMLInputElement>(null);
 
@@ -72,6 +82,68 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
     { id: 'broadcast', label: t.catBroadcast },
     { id: 'social', label: t.catSocial },
   ];
+
+  const renderRecentSection = () => (
+    <div className="space-y-2 pt-4 border-t border-[#D8D8D8] dark:border-[#252525]">
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#666666] dark:text-[#8A8A8A]">
+        <Clock className="w-3.5 h-3.5" />
+        <span>{t.onboardingRecent}</span>
+      </div>
+
+      {recentProjects.length === 0 ? (
+        <p className="text-[11px] text-[#7A7A7A] dark:text-[#6E6E6E] py-1">
+          {t.onboardingNoRecent}
+        </p>
+      ) : (
+        <div className="space-y-1">
+          {recentProjects.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => onOpenRecentProject(entry)}
+              className="w-full text-left px-2.5 py-2 rounded hover:bg-[#DFDFDF] dark:hover:bg-[#222222] transition-colors cursor-pointer"
+            >
+              <div className="text-xs font-medium text-[#1A1A1A] dark:text-[#E5E5E5] truncate">
+                {entry.name}
+              </div>
+              <div className="text-[10px] font-mono-tabular text-[#6E6E6E] dark:text-[#848484] mt-0.5 truncate">
+                {entry.resolutionLabel} · {entry.fps} fps
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderDemoSection = () =>
+    demoProjects.length > 0 ? (
+      <div className="space-y-2 pt-4 border-t border-[#D8D8D8] dark:border-[#252525]">
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#666666] dark:text-[#8A8A8A]">
+          <Layers className="w-3.5 h-3.5 text-[#B96F12] dark:text-[#E59A3C]" />
+          <span>{t.onboardingDemoProjects}</span>
+        </div>
+
+        <div className="space-y-1">
+          {demoProjects.map((demo) => (
+            <button
+              key={demo.id}
+              type="button"
+              data-testid={`demo-project-${demo.id}`}
+              onClick={() => onOpenDemoProject(demo.id)}
+              className="w-full text-left px-2.5 py-2 rounded hover:bg-[#DFDFDF] dark:hover:bg-[#222222] transition-colors cursor-pointer group"
+            >
+              <div className="text-xs font-medium text-[#1A1A1A] dark:text-[#E5E5E5] group-hover:text-[#B96F12] dark:group-hover:text-[#E59A3C] transition-colors truncate">
+                {demo.name}
+              </div>
+              <div className="text-[10px] font-mono-tabular text-[#6E6E6E] dark:text-[#848484] mt-0.5 truncate">
+                {demo.meta}
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+    ) : null;
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#F2F2F2] dark:bg-[#121212] text-[#1A1A1A] dark:text-[#E2E2E2] select-none overflow-hidden">
@@ -127,17 +199,76 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
       <main className="flex-1 min-h-0 flex overflow-hidden">
         {/* Left Navigation & Quick Actions Sidebar */}
         <aside className="w-64 shrink-0 border-r border-[#DCDCDC] dark:border-[#242424] bg-[#EBEBEB] dark:bg-[#171717] p-4 flex flex-col justify-between overflow-y-auto">
-          <div className="space-y-6">
+          <div className="space-y-5">
+            {/* Resume Active Project Banner (when returning to Home from an open workspace) */}
+            {activeProjectName && onResumeActiveProject && (
+              <button
+                type="button"
+                data-testid="btn-resume-active-project"
+                onClick={onResumeActiveProject}
+                className="w-full text-left px-3 py-2.5 rounded border border-[#C98524]/70 dark:border-[#E59A3C]/65 bg-white dark:bg-[#211E19] hover:border-[#B96F12] dark:hover:border-[#E59A3C] transition-colors cursor-pointer group space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#B96F12] dark:text-[#E59A3C]">
+                  <span>{t.onboardingResumeActive}</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                </div>
+                <div className="text-xs font-semibold text-[#161616] dark:text-[#F0F0F0] truncate">
+                  {activeProjectName}
+                </div>
+                <div className="text-[10px] text-[#666666] dark:text-[#969696] truncate">
+                  {activeProjectHasUnsavedChanges ? t.unsavedChangesLabel : t.onboardingResumeHint}
+                </div>
+              </button>
+            )}
+
             {/* Primary Start Actions */}
             <div className="space-y-1.5">
               <button
                 type="button"
-                onClick={onStartBlankProject}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded text-xs font-semibold bg-white text-[#1A1A1A] border border-[#CCCCCC] hover:border-[#888888] dark:bg-[#232323] dark:text-[#EDEDED] dark:border-[#343434] dark:hover:border-[#E59A3C]/70 transition-colors cursor-pointer"
+                data-testid="btn-new-blank-project"
+                aria-expanded={blankPresetsOpen}
+                onClick={() => setBlankPresetsOpen((v) => !v)}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded text-xs font-semibold bg-white text-[#1A1A1A] border border-[#CCCCCC] hover:border-[#888888] dark:bg-[#232323] dark:text-[#EDEDED] dark:border-[#343434] dark:hover:border-[#E59A3C]/70 transition-colors cursor-pointer"
               >
-                <FilePlus2 className="w-4 h-4 shrink-0 text-[#B96F12] dark:text-[#E59A3C]" />
-                <span>{t.onboardingNewProject}</span>
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <FilePlus2 className="w-4 h-4 shrink-0 text-[#B96F12] dark:text-[#E59A3C]" />
+                  <span className="truncate">{t.onboardingNewProject}</span>
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 text-[#777777] transition-transform ${
+                    blankPresetsOpen ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
+
+              {blankPresetsOpen && (
+                <div
+                  data-testid="blank-project-preset-picker"
+                  className="p-2 rounded border border-[#D4D4D4] dark:border-[#2C2C2C] bg-[#F6F6F6] dark:bg-[#1B1B1B] space-y-1.5"
+                >
+                  <div className="text-[10px] font-semibold text-[#666666] dark:text-[#8E8E8E] px-1">
+                    {t.onboardingBlankPresetTitle}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {BLANK_PROJECT_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        data-testid={`blank-preset-${preset.resolutionId}`}
+                        onClick={() => onStartBlankProject(preset.resolutionId, preset.fps)}
+                        className="text-left p-2 rounded-xs border border-[#D4D4D4] dark:border-[#2E2E2E] bg-white dark:bg-[#141414] hover:border-[#B96F12] dark:hover:border-[#E59A3C] transition-colors cursor-pointer"
+                      >
+                        <div className="text-[11px] font-semibold text-[#181818] dark:text-[#EAEAEA] truncate">
+                          {locale === 'id' ? preset.titleId : preset.titleEn}
+                        </div>
+                        <div className="text-[9px] font-mono-tabular text-[#6E6E6E] dark:text-[#888888] mt-0.5">
+                          {preset.badge}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <button
                 type="button"
@@ -158,71 +289,22 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               </button>
             </div>
 
-            {/* Showcase Demo Projects */}
-            {demoProjects.length > 0 && (
-              <div className="space-y-2 pt-4 border-t border-[#D8D8D8] dark:border-[#252525]">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#666666] dark:text-[#8A8A8A]">
-                  <Layers className="w-3.5 h-3.5 text-[#B96F12] dark:text-[#E59A3C]" />
-                  <span>{t.onboardingDemoProjects}</span>
-                </div>
-
-                <div className="space-y-1">
-                  {demoProjects.map((demo) => (
-                    <button
-                      key={demo.id}
-                      type="button"
-                      data-testid={`demo-project-${demo.id}`}
-                      onClick={() => onOpenDemoProject(demo.id)}
-                      className="w-full text-left px-2.5 py-2 rounded hover:bg-[#DFDFDF] dark:hover:bg-[#222222] transition-colors cursor-pointer group"
-                    >
-                      <div className="text-xs font-medium text-[#1A1A1A] dark:text-[#E5E5E5] group-hover:text-[#B96F12] dark:group-hover:text-[#E59A3C] transition-colors truncate">
-                        {demo.name}
-                      </div>
-                      <div className="text-[10px] font-mono-tabular text-[#6E6E6E] dark:text-[#848484] mt-0.5 truncate">
-                        {demo.meta}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
+            {/* Prioritize Recent Projects above Demo Projects once user has saved/opened work */}
+            {recentProjects.length > 0 ? (
+              <>
+                {renderRecentSection()}
+                {renderDemoSection()}
+              </>
+            ) : (
+              <>
+                {renderDemoSection()}
+                {renderRecentSection()}
+              </>
             )}
-
-            {/* Recent Projects List */}
-            <div className="space-y-2 pt-4 border-t border-[#D8D8D8] dark:border-[#252525]">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#666666] dark:text-[#8A8A8A]">
-                <Clock className="w-3.5 h-3.5" />
-                <span>{t.onboardingRecent}</span>
-              </div>
-
-              {recentProjects.length === 0 ? (
-                <p className="text-[11px] text-[#7A7A7A] dark:text-[#6E6E6E] py-1">
-                  {t.onboardingNoRecent}
-                </p>
-              ) : (
-                <div className="space-y-1">
-                  {recentProjects.map((entry) => (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      onClick={() => onOpenRecentProject(entry)}
-                      className="w-full text-left px-2.5 py-2 rounded hover:bg-[#DFDFDF] dark:hover:bg-[#222222] transition-colors cursor-pointer"
-                    >
-                      <div className="text-xs font-medium text-[#1A1A1A] dark:text-[#E5E5E5] truncate">
-                        {entry.name}
-                      </div>
-                      <div className="text-[10px] font-mono-tabular text-[#6E6E6E] dark:text-[#848484] mt-0.5 truncate">
-                        {entry.resolutionLabel} · {entry.fps} fps
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
 
-          <div className="pt-4 border-t border-[#D8D8D8] dark:border-[#252525] text-[10px] font-mono-tabular text-[#777777] dark:text-[#6A6A6A] space-y-0.5">
-            <div>.rcproj · .rctpl · .rcplug</div>
-            <div>Windows x64 · 4K/8K Master</div>
+          <div className="pt-4 border-t border-[#D8D8D8] dark:border-[#252525] text-[10px] leading-relaxed text-[#6E6E6E] dark:text-[#787878]">
+            {t.onboardingDropHint}
           </div>
         </aside>
 

@@ -256,10 +256,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="p-3 rounded border border-[#D4D4D4] dark:border-[#2A2A2A] bg-[#EFEFEF] dark:bg-[#141414] space-y-1.5 text-[11px] font-mono-tabular text-[#555555] dark:text-[#969696]">
                   <div className="font-semibold text-[#222222] dark:text-[#D8D8D8]">
-                    Rust Desktop Engine (Windows x64)
+                    {t.windowsReleaseTitle}
                   </div>
                   <div>GPU Backend: wgpu (DirectX 12 / Vulkan)</div>
                   <div>Plugin ABI: .rcplug v1.0 (WGSL + C-ABI cdylib)</div>
+                  <div>Installers: RustCut-Setup-x64.exe (NSIS) · RustCut-x64.msi (WiX)</div>
                 </div>
               </div>
             )}

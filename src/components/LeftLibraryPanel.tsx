@@ -52,10 +52,12 @@ interface LeftLibraryPanelProps {
   onImportLocalMedia: (files: FileList) => void;
   onAddMediaToTimeline: (asset: MediaAsset) => void;
   videoSlotClips: Clip[];
+  textSlotClips: Clip[];
   selectedClip: Clip | null;
   onSelectSlotClip: (clipId: string, startTime: number) => void;
   onReplaceClipMedia: (clipId: string, mediaId: string, mediaName: string) => void;
   onReplaceSlotWithLocalFile: (clipId: string, file: File) => void;
+  onUpdateTextSlot: (clipId: string, patch: { content?: string; subContent?: string }) => void;
   onAddTextPreset: (preset: TextPresetDefinition) => void;
   onApplyTextPresetToSelected: (preset: TextPresetDefinition) => void;
   onImportSubtitleFile: (file: File) => void;
@@ -100,10 +102,12 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   onImportLocalMedia,
   onAddMediaToTimeline,
   videoSlotClips,
+  textSlotClips,
   selectedClip,
   onSelectSlotClip,
   onReplaceClipMedia,
   onReplaceSlotWithLocalFile,
+  onUpdateTextSlot,
   onAddTextPreset,
   onApplyTextPresetToSelected,
   onImportSubtitleFile,
@@ -128,6 +132,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
   onAddNestedProjectToTimeline,
   onImportRcprojAsNested,
 }) => {
+  const [slotSubTab, setSlotSubTab] = useState<'video' | 'text'>('video');
   const [textCategory, setTextCategory] = useState<TextPresetCategory>('subtitle');
   const [mediaSubTab, setMediaSubTab] = useState<MediaSubTab>('assets');
   const [mediaFilter, setMediaFilter] = useState<MediaKindFilter>('all');
@@ -372,153 +377,272 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                     </button>
                   </div>
 
-                  {/* Dedicated Active Video Slots List */}
-                  <div className="space-y-2 pt-1">
-                    <div className="flex items-center justify-between text-[10px] font-semibold text-[#666666] dark:text-[#8A8A8A]">
-                      <span>{t.activeTemplateSlots}</span>
-                      <span className="font-mono-tabular text-[#555555] dark:text-[#9A9A9A]">
-                        {videoSlotClips.length}
-                      </span>
-                    </div>
+                  {/* Sub-tab Switch: Video Slots | Text Slots */}
+                  <div
+                    role="tablist"
+                    aria-label={t.templatesHeading}
+                    className="grid grid-cols-2 gap-1 p-0.5 rounded bg-[#E4E4E4] dark:bg-[#131313] border border-[#D4D4D4] dark:border-[#262626]"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      data-testid="slot-subtab-video"
+                      aria-selected={slotSubTab === 'video'}
+                      onClick={() => setSlotSubTab('video')}
+                      className={`py-1 px-1.5 rounded-xs text-[10px] font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
+                        slotSubTab === 'video'
+                          ? 'bg-white dark:bg-[#282828] text-[#111111] dark:text-[#E59A3C]'
+                          : 'text-[#606060] dark:text-[#8E8E8E] hover:text-[#111111] dark:hover:text-[#DCDCDC]'
+                      }`}
+                    >
+                      {t.slotSubtabVideo} ({videoSlotClips.length})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      data-testid="slot-subtab-text"
+                      aria-selected={slotSubTab === 'text'}
+                      onClick={() => setSlotSubTab('text')}
+                      className={`py-1 px-1.5 rounded-xs text-[10px] font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
+                        slotSubTab === 'text'
+                          ? 'bg-white dark:bg-[#282828] text-[#111111] dark:text-[#E59A3C]'
+                          : 'text-[#606060] dark:text-[#8E8E8E] hover:text-[#111111] dark:hover:text-[#DCDCDC]'
+                      }`}
+                    >
+                      {t.slotSubtabText} ({textSlotClips.length})
+                    </button>
+                  </div>
 
-                    <div className="space-y-1.5">
-                      {videoSlotClips.map((slotClip) => {
-                        const currentMedia = media.find((m) => m.id === slotClip.mediaId);
-                        const slotDef = activeTemplate?.slots.find(
-                          (s) => s.slotId === slotClip.slotId || s.clipId === slotClip.id
-                        );
-                        const defaultMediaAsset = slotDef?.defaultMediaId
-                          ? media.find((m) => m.id === slotDef.defaultMediaId)
-                          : undefined;
-                        const isReplaced = Boolean(
-                          currentMedia?.isUserUploaded ||
-                            (slotDef?.defaultMediaId &&
-                              slotClip.mediaId &&
-                              slotClip.mediaId !== slotDef.defaultMediaId)
-                        );
-                        const isSelected = selectedClip?.id === slotClip.id;
-                        const slotTitle =
-                          locale === 'id'
-                            ? slotClip.slotLabelId ?? slotClip.name
-                            : slotClip.slotLabelEn ?? slotClip.name;
+                  {slotSubTab === 'video' ? (
+                    /* Dedicated Active Video Slots List */
+                    <div className="space-y-2 pt-0.5" data-testid="slot-video-list">
+                      <div className="flex items-center justify-between text-[10px] font-semibold text-[#666666] dark:text-[#8A8A8A]">
+                        <span>{t.activeTemplateSlots}</span>
+                        <span className="font-mono-tabular text-[#555555] dark:text-[#9A9A9A]">
+                          {videoSlotClips.length}
+                        </span>
+                      </div>
 
-                        return (
-                          <div
-                            key={slotClip.id}
-                            data-testid={`slot-card-${slotClip.id}`}
-                            onClick={() => onSelectSlotClip(slotClip.id, slotClip.startTime)}
-                            onDragOver={(e) => e.preventDefault()}
-                            onDrop={(e) => {
-                              e.preventDefault();
-                              const draggedMediaId = e.dataTransfer.getData(
-                                'application/x-rustcut-media'
-                              );
-                              if (draggedMediaId) {
-                                const found = media.find((m) => m.id === draggedMediaId);
-                                if (found) onReplaceClipMedia(slotClip.id, found.id, found.name);
-                              } else if (e.dataTransfer.files?.[0]) {
-                                onReplaceSlotWithLocalFile(slotClip.id, e.dataTransfer.files[0]);
-                              }
-                            }}
-                            className={`rounded p-2 space-y-1.5 border transition-colors cursor-pointer ${
-                              isSelected
-                                ? 'bg-white dark:bg-[#22201C] border-[#B96F12]/70 dark:border-[#E59A3C]/70'
-                                : 'bg-[#EAEAEA]/80 dark:bg-[#1C1C1C] border-[#D4D4D4] dark:border-[#2A2A2A] hover:border-[#999999] dark:hover:border-[#3E3E3E]'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2">
-                              <div className="w-11 h-7 rounded-xs overflow-hidden bg-black shrink-0 border border-black/20">
-                                {currentMedia?.kind === 'image' ? (
-                                  <img
-                                    src={currentMedia.url}
-                                    alt={currentMedia.name}
-                                    referrerPolicy="no-referrer"
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <div className="w-full h-full flex items-center justify-center text-[9px] text-[#777777]">
-                                    VID
-                                  </div>
-                                )}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="text-[11px] font-medium text-[#161616] dark:text-[#EDEDED] truncate">
-                                  {slotTitle}
-                                </div>
-                                <div className="text-[10px] font-mono-tabular text-[#666666] dark:text-[#8A8A8A] mt-0.5 flex items-center gap-1.5">
-                                  <span>{slotClip.duration.toFixed(1)}s</span>
-                                  <span aria-hidden="true">·</span>
-                                  <span
-                                    className={
-                                      isReplaced
-                                        ? 'text-[#B96F12] dark:text-[#E59A3C] font-medium'
-                                        : ''
-                                    }
-                                  >
-                                    {isReplaced ? t.slotStatusReplaced : t.slotStatusDefault}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
+                      <div className="space-y-1.5">
+                        {videoSlotClips.map((slotClip) => {
+                          const currentMedia = media.find((m) => m.id === slotClip.mediaId);
+                          const slotDef = activeTemplate?.slots.find(
+                            (s) => s.slotId === slotClip.slotId || s.clipId === slotClip.id
+                          );
+                          const defaultMediaAsset = slotDef?.defaultMediaId
+                            ? media.find((m) => m.id === slotDef.defaultMediaId)
+                            : undefined;
+                          const isReplaced = Boolean(
+                            currentMedia?.isUserUploaded ||
+                              (slotDef?.defaultMediaId &&
+                                slotClip.mediaId &&
+                                slotClip.mediaId !== slotDef.defaultMediaId)
+                          );
+                          const isSelected = selectedClip?.id === slotClip.id;
+                          const slotTitle =
+                            locale === 'id'
+                              ? slotClip.slotLabelId ?? slotClip.name
+                              : slotClip.slotLabelEn ?? slotClip.name;
 
+                          return (
                             <div
-                              className="flex items-center gap-1"
-                              onClick={(e) => e.stopPropagation()}
+                              key={slotClip.id}
+                              data-testid={`slot-card-${slotClip.id}`}
+                              onClick={() => onSelectSlotClip(slotClip.id, slotClip.startTime)}
+                              onDragOver={(e) => e.preventDefault()}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                const draggedMediaId = e.dataTransfer.getData(
+                                  'application/x-rustcut-media'
+                                );
+                                if (draggedMediaId) {
+                                  const found = media.find((m) => m.id === draggedMediaId);
+                                  if (found) onReplaceClipMedia(slotClip.id, found.id, found.name);
+                                } else if (e.dataTransfer.files?.[0]) {
+                                  onReplaceSlotWithLocalFile(slotClip.id, e.dataTransfer.files[0]);
+                                }
+                              }}
+                              className={`rounded p-2 space-y-1.5 border transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-white dark:bg-[#22201C] border-[#B96F12]/70 dark:border-[#E59A3C]/70'
+                                  : 'bg-[#EAEAEA]/80 dark:bg-[#1C1C1C] border-[#D4D4D4] dark:border-[#2A2A2A] hover:border-[#999999] dark:hover:border-[#3E3E3E]'
+                              }`}
                             >
-                              <select
-                                aria-label={`${t.replaceSlotMedia} ${slotTitle}`}
-                                value={slotClip.mediaId ?? ''}
-                                onChange={(e) => {
-                                  const chosen = media.find((m) => m.id === e.target.value);
-                                  if (chosen) {
-                                    onReplaceClipMedia(slotClip.id, chosen.id, chosen.name);
-                                  }
-                                }}
-                                className="flex-1 min-w-0 text-[10px] px-1.5 py-1 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#222222] dark:text-[#CCCCCC] outline-none focus:border-[#E59A3C]"
+                              <div className="flex items-center gap-2">
+                                <div className="w-11 h-7 rounded-xs overflow-hidden bg-black shrink-0 border border-black/20">
+                                  {currentMedia?.kind === 'image' ? (
+                                    <img
+                                      src={currentMedia.url}
+                                      alt={currentMedia.name}
+                                      referrerPolicy="no-referrer"
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <div className="w-full h-full flex items-center justify-center text-[9px] text-[#777777]">
+                                      VID
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-[11px] font-medium text-[#161616] dark:text-[#EDEDED] truncate">
+                                    {slotTitle}
+                                  </div>
+                                  <div className="text-[10px] font-mono-tabular text-[#666666] dark:text-[#8A8A8A] mt-0.5 flex items-center gap-1.5">
+                                    <span>{slotClip.duration.toFixed(1)}s</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span
+                                      className={
+                                        isReplaced
+                                          ? 'text-[#B96F12] dark:text-[#E59A3C] font-medium'
+                                          : ''
+                                      }
+                                    >
+                                      {isReplaced ? t.slotStatusReplaced : t.slotStatusDefault}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div
+                                className="flex items-center gap-1"
+                                onClick={(e) => e.stopPropagation()}
                               >
-                                {videoMediaAssets.map((m) => (
-                                  <option key={m.id} value={m.id}>
-                                    {m.name}
-                                  </option>
-                                ))}
-                              </select>
-                              {isReplaced && defaultMediaAsset && (
+                                <select
+                                  aria-label={`${t.replaceSlotMedia} ${slotTitle}`}
+                                  value={slotClip.mediaId ?? ''}
+                                  onChange={(e) => {
+                                    const chosen = media.find((m) => m.id === e.target.value);
+                                    if (chosen) {
+                                      onReplaceClipMedia(slotClip.id, chosen.id, chosen.name);
+                                    }
+                                  }}
+                                  className="flex-1 min-w-0 text-[10px] px-1.5 py-1 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#222222] dark:text-[#CCCCCC] outline-none focus:border-[#E59A3C]"
+                                >
+                                  {videoMediaAssets.map((m) => (
+                                    <option key={m.id} value={m.id}>
+                                      {m.name}
+                                    </option>
+                                  ))}
+                                </select>
+                                {isReplaced && defaultMediaAsset && (
+                                  <button
+                                    type="button"
+                                    data-testid={`slot-reset-${slotClip.id}`}
+                                    onClick={() =>
+                                      onReplaceClipMedia(
+                                        slotClip.id,
+                                        defaultMediaAsset.id,
+                                        slotTitle
+                                      )
+                                    }
+                                    aria-label={t.slotResetToDefault}
+                                    title={t.slotResetToDefault}
+                                    className="p-1 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#B96F12] dark:text-[#E59A3C] hover:border-[#B96F12] dark:hover:border-[#E59A3C] shrink-0 cursor-pointer"
+                                  >
+                                    <RotateCcw className="w-3 h-3" />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
-                                  data-testid={`slot-reset-${slotClip.id}`}
-                                  onClick={() =>
-                                    onReplaceClipMedia(
-                                      slotClip.id,
-                                      defaultMediaAsset.id,
-                                      defaultMediaAsset.name
-                                    )
-                                  }
-                                  aria-label={t.slotResetToDefault}
-                                  title={t.slotResetToDefault}
-                                  className="p-1 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#B96F12] dark:text-[#E59A3C] hover:border-[#B96F12] dark:hover:border-[#E59A3C] shrink-0 cursor-pointer"
+                                  onClick={() => triggerSlotLocalUpload(slotClip.id)}
+                                  aria-label={`${t.importLocalMedia} ${slotTitle}`}
+                                  title={t.importLocalMedia}
+                                  className="p-1 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#555555] dark:text-[#AAAAAA] hover:text-[#111111] dark:hover:text-[#E59A3C] hover:border-[#888888] dark:hover:border-[#E59A3C] shrink-0 cursor-pointer"
                                 >
-                                  <RotateCcw className="w-3 h-3" />
+                                  <Upload className="w-3 h-3" />
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => triggerSlotLocalUpload(slotClip.id)}
-                                aria-label={`${t.importLocalMedia} ${slotTitle}`}
-                                title={t.importLocalMedia}
-                                className="p-1 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#555555] dark:text-[#AAAAAA] hover:text-[#111111] dark:hover:text-[#E59A3C] hover:border-[#888888] dark:hover:border-[#E59A3C] shrink-0 cursor-pointer"
-                              >
-                                <Upload className="w-3 h-3" />
-                              </button>
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                          );
+                        })}
+                      </div>
 
-                    <p className="text-[10px] leading-snug text-[#707070] dark:text-[#7E7E7E] pt-0.5">
-                      {t.slotDropHint}
-                    </p>
-                  </div>
+                      <p className="text-[10px] leading-snug text-[#707070] dark:text-[#7E7E7E] pt-0.5">
+                        {t.slotDropHint}
+                      </p>
+                    </div>
+                  ) : (
+                    /* Dedicated Quick Text Slots List (Inline Copy Editor) */
+                    <div className="space-y-2 pt-0.5" data-testid="slot-text-list">
+                      <div className="flex items-center justify-between text-[10px] font-semibold text-[#666666] dark:text-[#8A8A8A]">
+                        <span>{t.activeTextSlots}</span>
+                        <span className="font-mono-tabular text-[#555555] dark:text-[#9A9A9A]">
+                          {textSlotClips.length}
+                        </span>
+                      </div>
+
+                      {textSlotClips.length === 0 ? (
+                        <p className="text-[11px] leading-relaxed text-[#6E6E6E] dark:text-[#868686] py-3">
+                          {t.noTextSlotsHint}
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {textSlotClips.map((textClip) => {
+                            const isSelected = selectedClip?.id === textClip.id;
+                            const endTime = textClip.startTime + textClip.duration;
+                            const trackTag = textClip.trackId === 'track-t2' ? 'T2' : 'T1';
+
+                            return (
+                              <div
+                                key={textClip.id}
+                                data-testid={`text-slot-card-${textClip.id}`}
+                                onClick={() => onSelectSlotClip(textClip.id, textClip.startTime)}
+                                className={`rounded p-2 space-y-1.5 border transition-colors cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-white dark:bg-[#22201C] border-[#B96F12]/70 dark:border-[#E59A3C]/70'
+                                    : 'bg-[#EAEAEA]/80 dark:bg-[#1C1C1C] border-[#D4D4D4] dark:border-[#2A2A2A] hover:border-[#999999] dark:hover:border-[#3E3E3E]'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-medium text-[#161616] dark:text-[#EDEDED] truncate">
+                                    {textClip.name}
+                                  </span>
+                                  <span className="text-[9px] font-mono-tabular text-[#666666] dark:text-[#8A8A8A] shrink-0">
+                                    {trackTag} · {textClip.startTime.toFixed(1)}s–{endTime.toFixed(1)}s
+                                  </span>
+                                </div>
+
+                                <div
+                                  className="space-y-1"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <input
+                                    type="text"
+                                    aria-label={`${t.primaryText} · ${textClip.name}`}
+                                    data-testid={`text-slot-input-${textClip.id}`}
+                                    value={textClip.text?.content ?? ''}
+                                    onFocus={() => onSelectSlotClip(textClip.id, textClip.startTime)}
+                                    onChange={(e) =>
+                                      onUpdateTextSlot(textClip.id, { content: e.target.value })
+                                    }
+                                    placeholder={t.primaryText}
+                                    className="w-full text-[11px] px-2 py-1 rounded-xs bg-white dark:bg-[#141414] border border-[#CCCCCC] dark:border-[#323232] text-[#1A1A1A] dark:text-[#EAEAEA] outline-none focus:border-[#E59A3C]"
+                                  />
+                                  {textClip.text?.subContent !== undefined && (
+                                    <input
+                                      type="text"
+                                      aria-label={`${t.secondaryText} · ${textClip.name}`}
+                                      value={textClip.text.subContent}
+                                      onFocus={() => onSelectSlotClip(textClip.id, textClip.startTime)}
+                                      onChange={(e) =>
+                                        onUpdateTextSlot(textClip.id, { subContent: e.target.value })
+                                      }
+                                      placeholder={t.secondaryText}
+                                      className="w-full text-[10px] px-2 py-1 rounded-xs bg-white dark:bg-[#141414] border border-[#D4D4D4] dark:border-[#2C2C2C] text-[#444444] dark:text-[#BDBDBD] outline-none focus:border-[#E59A3C]"
+                                    />
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <p className="text-[10px] leading-snug text-[#707070] dark:text-[#7E7E7E] pt-0.5">
+                        {t.textSlotDropHint}
+                      </p>
+                    </div>
+                  )}
                 </>
               ) : (
                 /* Clean Non-Template / Custom Timeline Empty State */
