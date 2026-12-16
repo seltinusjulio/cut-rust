@@ -153,6 +153,8 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
       return true;
     };
 
+    let histRafId = 0;
+
     const triggerDraw = () => {
       if (!mounted) return;
       const canvas = canvasRef.current;
@@ -175,12 +177,18 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
 
       if (shouldComputeHistogram) {
         const now = performance.now();
-        if (!isPlaying || now - lastHistTsRef.current > 120) {
+        if (now - lastHistTsRef.current >= 90) {
           lastHistTsRef.current = now;
           const nextHist = computeRgbHistogram(ctx, canvasWidth, canvasHeight);
           if (!histogramsEqual(lastHistogramRef.current, nextHist)) {
             lastHistogramRef.current = nextHist;
-            onHistogramChangeRef.current(nextHist);
+            if (histRafId) window.cancelAnimationFrame(histRafId);
+            histRafId = window.requestAnimationFrame(() => {
+              histRafId = 0;
+              if (mounted) {
+                onHistogramChangeRef.current(nextHist);
+              }
+            });
           }
         }
       }
@@ -208,6 +216,7 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
     triggerDraw();
     return () => {
       mounted = false;
+      if (histRafId) window.cancelAnimationFrame(histRafId);
     };
   }, [
     project,

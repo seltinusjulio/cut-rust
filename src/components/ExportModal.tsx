@@ -73,13 +73,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     [inOutRange, totalDuration]
   );
 
+  const wasOpenRef = React.useRef(false);
+
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setTab(initialTab);
       setTemplateName(`${project.name} Template`);
       setStatusMessage(null);
       setRangeMode(hasInOut ? 'inout' : 'full');
     }
+    wasOpenRef.current = open;
   }, [open, initialTab, project.name, hasInOut]);
 
   const renderPlan = useMemo(

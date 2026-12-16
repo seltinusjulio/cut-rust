@@ -260,7 +260,8 @@ export default function App() {
   const savedProjectsRef = useRef(savedProjects);
   savedProjectsRef.current = savedProjects;
   const lastSyncedProjectRef = useRef<ProjectDocument | null>(null);
-  const lastMeterUpdateTsRef = useRef<number>(0);
+  const audioWasPlayingRef = useRef(false);
+  const liveMeterActiveRef = useRef(false);
 
   if (!audioEngineRef.current && typeof window !== 'undefined') {
     audioEngineRef.current = new RustCutAudioEngine();
@@ -317,14 +318,15 @@ export default function App() {
     return map;
   }, [savedProjects, project]);
 
-  // Keep saved project library in sync when editing a project that is already in the library
+  // Keep saved project library in sync when editing a project that is already in the library (debounced to prevent rapid drag thrashing)
   useEffect(() => {
     if (lastSyncedProjectRef.current === project) return;
-    lastSyncedProjectRef.current = project;
     const currentLibrary = savedProjectsRef.current;
     const existing = currentLibrary.find((p) => p.id === project.id);
-    if (!existing) return;
-    // Skip redundant write if the library already stores an identical snapshot
+    if (!existing) {
+      lastSyncedProjectRef.current = project;
+      return;
+    }
     if (
       existing.name === project.name &&
       existing.clips === project.clips &&
@@ -334,11 +336,18 @@ export default function App() {
       existing.markers === project.markers &&
       existing.inOutRange === project.inOutRange
     ) {
+      lastSyncedProjectRef.current = project;
       return;
     }
-    const next = upsertProjectInLibrary(currentLibrary, project);
-    saveProjectsToStorage(next);
-    setSavedProjects(next);
+    const timer = window.setTimeout(() => {
+      lastSyncedProjectRef.current = project;
+      const latestLibrary = savedProjectsRef.current;
+      if (!latestLibrary.some((p) => p.id === project.id)) return;
+      const next = upsertProjectInLibrary(latestLibrary, project);
+      saveProjectsToStorage(next);
+      setSavedProjects(next);
+    }, 180);
+    return () => window.clearTimeout(timer);
   }, [project]);
 
   const deterministicStereoMeter = useMemo(() => {
@@ -489,15 +498,22 @@ export default function App() {
     };
   }, [isPlaying, playbackRate, totalDuration, projectInOutRange]);
 
-  // Synchronize Web Audio multi-track engine & live stereo meter with playback state
+  // Synchronize Web Audio multi-track engine with playback state (no synchronous setState on scrub)
   useEffect(() => {
     const engine = audioEngineRef.current;
     if (!engine) return;
     if (showOnboarding || !isPlaying || playbackRate <= 0) {
-      engine.stopAll();
-      setLiveStereoMeter((prev) => (prev === null ? prev : null));
+      if (audioWasPlayingRef.current) {
+        audioWasPlayingRef.current = false;
+        engine.stopAll();
+      }
+      if (liveMeterActiveRef.current) {
+        liveMeterActiveRef.current = false;
+        setLiveStereoMeter(null);
+      }
       return;
     }
+    audioWasPlayingRef.current = true;
     engine.syncPlayback(
       project,
       currentTime,
@@ -507,24 +523,6 @@ export default function App() {
       masterMuted,
       linkedProjectsMap
     );
-    const now = performance.now();
-    if (now - lastMeterUpdateTsRef.current >= 65) {
-      const live = engine.getLiveStereoLevels();
-      if (live) {
-        lastMeterUpdateTsRef.current = now;
-        setLiveStereoMeter((prev) => {
-          if (
-            prev &&
-            Math.abs(prev.leftNorm - live.leftNorm) < 0.005 &&
-            Math.abs(prev.rightNorm - live.rightNorm) < 0.005 &&
-            prev.peakClip === live.peakClip
-          ) {
-            return prev;
-          }
-          return live;
-        });
-      }
-    }
   }, [
     showOnboarding,
     project,
@@ -535,6 +533,30 @@ export default function App() {
     masterMuted,
     linkedProjectsMap,
   ]);
+
+  // Poll live Web Audio stereo meter only while actively playing
+  useEffect(() => {
+    if (showOnboarding || !isPlaying || playbackRate <= 0) return;
+    const intervalId = window.setInterval(() => {
+      const engine = audioEngineRef.current;
+      if (!engine) return;
+      const live = engine.getLiveStereoLevels();
+      if (!live) return;
+      liveMeterActiveRef.current = true;
+      setLiveStereoMeter((prev) => {
+        if (
+          prev &&
+          Math.abs(prev.leftNorm - live.leftNorm) < 0.005 &&
+          Math.abs(prev.rightNorm - live.rightNorm) < 0.005 &&
+          prev.peakClip === live.peakClip
+        ) {
+          return prev;
+        }
+        return live;
+      });
+    }, 75);
+    return () => window.clearInterval(intervalId);
+  }, [showOnboarding, isPlaying, playbackRate]);
 
   // Panel Resize Splitters
   const startSplitterDrag = (

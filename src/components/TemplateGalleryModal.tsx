@@ -31,25 +31,32 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({
   );
   const [pendingTemplate, setPendingTemplate] = useState<TemplateDocument | null>(null);
   const tplInputRef = useRef<HTMLInputElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const wasOpenRef = useRef(open);
 
   useEffect(() => {
-    if (!open) {
+    if (wasOpenRef.current && !open) {
       setPendingTemplate(null);
       setSelectedCategory('all');
-      return;
     }
+    wasOpenRef.current = open;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (pendingTemplate) {
           setPendingTemplate(null);
         } else {
-          onClose();
+          onCloseRef.current();
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, pendingTemplate, onClose]);
+  }, [open, pendingTemplate]);
 
   if (!open) return null;
 
