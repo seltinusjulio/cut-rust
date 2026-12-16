@@ -477,7 +477,7 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                               }`}
                             >
                               <div className="flex items-center gap-2">
-                                <div className="w-11 h-7 rounded-xs overflow-hidden bg-black shrink-0 border border-black/20">
+                                <div className="relative w-11 h-7 rounded-xs overflow-hidden bg-black shrink-0 border border-black/20">
                                   {currentMedia?.kind === 'image' ? (
                                     <img
                                       src={currentMedia.url}
@@ -485,6 +485,28 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                                       referrerPolicy="no-referrer"
                                       className="w-full h-full object-cover"
                                     />
+                                  ) : currentMedia?.kind === 'video' ? (
+                                    <>
+                                      {currentMedia.posterUrl ? (
+                                        <img
+                                          src={currentMedia.posterUrl}
+                                          alt={currentMedia.name}
+                                          referrerPolicy="no-referrer"
+                                          className="w-full h-full object-cover"
+                                        />
+                                      ) : (
+                                        <video
+                                          src={`${currentMedia.url}#t=0.4`}
+                                          muted
+                                          playsInline
+                                          preload="metadata"
+                                          className="w-full h-full object-cover"
+                                        />
+                                      )}
+                                      <span className="absolute bottom-0 right-0 px-0.5 text-[7px] font-mono-tabular font-semibold bg-black/75 text-white leading-tight">
+                                        MP4
+                                      </span>
+                                    </>
                                   ) : (
                                     <div className="w-full h-full flex items-center justify-center text-[9px] text-[#777777]">
                                       VID
@@ -888,7 +910,26 @@ export const LeftLibraryPanel: React.FC<LeftLibraryPanelProps> = ({
                                   )}
                                 </div>
                               ) : (
-                                <video src={asset.url} muted playsInline className="w-full h-full object-cover" />
+                                <video
+                                  src={asset.url}
+                                  poster={asset.posterUrl}
+                                  muted
+                                  playsInline
+                                  loop
+                                  preload="metadata"
+                                  onMouseEnter={(e) => {
+                                    void e.currentTarget.play().catch(() => {});
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    e.currentTarget.pause();
+                                    try {
+                                      e.currentTarget.currentTime = 0;
+                                    } catch {
+                                      // ignore
+                                    }
+                                  }}
+                                  className="w-full h-full object-cover"
+                                />
                               )}
                               <span
                                 className={`absolute bottom-1 right-1 text-[9px] font-mono-tabular px-1 rounded-xs ${

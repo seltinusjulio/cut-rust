@@ -18,7 +18,13 @@ export const SEED_DEMO_PROJECT_IDS = new Set<string>([
 ]);
 
 const LEGACY_STAGE1_TIMESTAMP = '2026-01-01T00:00:00.000Z';
-const SEED_STAGE1_TIMESTAMP = '2026-02-01T00:00:00.000Z';
+const SEED_STAGE1_TIMESTAMP = '2026-03-01T00:00:00.000Z';
+const UPGRADABLE_SEED_TIMESTAMPS = new Set<string>([
+  LEGACY_STAGE1_TIMESTAMP,
+  '2026-02-01T00:00:00.000Z',
+  '2026-02-02T00:00:00.000Z',
+  '2026-02-03T00:00:00.000Z',
+]);
 const MAX_SAVED_PROJECTS = 12;
 
 /**
@@ -62,10 +68,9 @@ export function createSeedStage1Project(): ProjectDocument {
         transitionOut: 'none',
         transitionOutDuration: 0,
         transitionEasing: 'ease-in-out',
-        kenBurns: { enabled: true, startScale: 100, endScale: 105, panX: 0, panY: -8 },
         activePluginIds: [],
         semanticRole: 'a-roll',
-        agentNotes: 'Take 1 A-Roll wawancara studio bersih sebagai sumber Live Link Tahap 2.',
+        agentNotes: 'Take 1 A-Roll wawancara studio dengan video MP4 nyata sebagai sumber Live Link Tahap 2.',
       },
       {
         id: 's1_v1_take2',
@@ -83,10 +88,9 @@ export function createSeedStage1Project(): ProjectDocument {
         transitionOut: 'soft-dissolve',
         transitionOutDuration: 0.4,
         transitionEasing: 'ease-in-out',
-        kenBurns: { enabled: true, startScale: 102, endScale: 108, panX: 12, panY: 0 },
         activePluginIds: [],
         semanticRole: 'a-roll',
-        agentNotes: 'Take 2 A-Roll lanjutan dengan gerak kamera halus.',
+        agentNotes: 'Take 2 A-Roll kapel dengan nyala lilin altar dan sinar kaca patri bergerak.',
       },
       {
         id: 's1_c1_grade',
@@ -178,7 +182,7 @@ export function createDemoStage2LiveLinkProject(): ProjectDocument {
     schemaVersion: '1.0.0',
     id: DEMO_STAGE2_LIVELINK_ID,
     name: 'Demo · Kemasan Tahap 2 (Live Link)',
-    updatedAt: '2026-02-02T00:00:00.000Z',
+    updatedAt: '2026-03-02T00:00:00.000Z',
     settings: {
       resolutionId: '4k-uhd',
       fps: 30,
@@ -193,11 +197,11 @@ export function createDemoStage2LiveLinkProject(): ProjectDocument {
         id: 'demo2_v1_bumper_in',
         trackId: 'track-v1',
         type: 'video',
-        name: 'Bumper Pembuka · Skyline 4K',
+        name: 'Bumper Pembuka · Skyline Kota',
         mediaId: 'media-skyline-aerial',
         startTime: 0,
         duration: 2.0,
-        trimIn: 0,
+        trimIn: 0.5,
         speed: 1,
         transform: { ...DEFAULT_TRANSFORM },
         transitionIn: 'dip-black',
@@ -205,10 +209,9 @@ export function createDemoStage2LiveLinkProject(): ProjectDocument {
         transitionOut: 'cross-dissolve',
         transitionOutDuration: 0.4,
         transitionEasing: 'ease-in-out',
-        kenBurns: { enabled: true, startScale: 100, endScale: 107, panX: 10, panY: -6 },
         activePluginIds: [],
         semanticRole: 'bumper-in',
-        agentNotes: 'Bumper pembuka udara kota sebelum masuk klip Live Link Tahap 1.',
+        agentNotes: 'Video drone cakrawala kota senja dengan awan, aliran sungai, dan arus kendaraan bergerak.',
       },
       {
         id: 'demo2_v1_livelink',
@@ -239,11 +242,11 @@ export function createDemoStage2LiveLinkProject(): ProjectDocument {
         id: 'demo2_v1_bumper_out',
         trackId: 'track-v1',
         type: 'video',
-        name: 'Bumper Penutup · Senja Hangat',
-        mediaId: 'media-cross-dusk',
+        name: 'Bumper Penutup · Ombak Pesisir',
+        mediaId: 'media-coast',
         startTime: 10.0,
         duration: 2.0,
-        trimIn: 0,
+        trimIn: 1.5,
         speed: 1,
         transform: { ...DEFAULT_TRANSFORM },
         transitionIn: 'cross-dissolve',
@@ -251,34 +254,33 @@ export function createDemoStage2LiveLinkProject(): ProjectDocument {
         transitionOut: 'dip-black',
         transitionOutDuration: 0.6,
         transitionEasing: 'ease-in-out',
-        kenBurns: { enabled: true, startScale: 104, endScale: 100, panX: 0, panY: -8 },
         activePluginIds: [],
         semanticRole: 'bumper-out',
-        agentNotes: 'Bumper penutup 4K setelah klip Live Link selesai.',
+        agentNotes: 'Video ombak pesisir vulkanik bergerak setelah klip Live Link selesai.',
       },
       {
         id: 'demo2_v2_broll_pip',
         trackId: 'track-v2',
         type: 'video',
-        name: 'B-Roll PiP · Ilustrasi V2',
-        mediaId: 'media-biblical-art',
+        name: 'B-Roll PiP · Kronograf Berjalan',
+        mediaId: 'media-watch-macro',
         startTime: 4.5,
         duration: 3.2,
-        trimIn: 0,
+        trimIn: 0.4,
         speed: 1,
         transform: {
           ...DEFAULT_TRANSFORM,
           x: 420,
-          y: -155,
+          y: -175,
           scale: 36,
           opacity: 100,
         },
         crop: { left: 6, right: 6, top: 8, bottom: 8 },
         keyframes: [
-          { id: 'kf_d2_1', time: 0, x: 510, y: -155, scale: 32, rotation: 0, opacity: 0, easing: 'cubic-out' },
-          { id: 'kf_d2_2', time: 0.55, x: 420, y: -155, scale: 36, rotation: 0, opacity: 100, easing: 'ease-in-out' },
-          { id: 'kf_d2_3', time: 2.65, x: 420, y: -155, scale: 38, rotation: 0, opacity: 100, easing: 'ease-in-out' },
-          { id: 'kf_d2_4', time: 3.2, x: 495, y: -155, scale: 34, rotation: 0, opacity: 0, easing: 'cubic-out' },
+          { id: 'kf_d2_1', time: 0, x: 510, y: -175, scale: 32, rotation: 0, opacity: 0, easing: 'cubic-out' },
+          { id: 'kf_d2_2', time: 0.55, x: 420, y: -175, scale: 36, rotation: 0, opacity: 100, easing: 'ease-in-out' },
+          { id: 'kf_d2_3', time: 2.65, x: 420, y: -175, scale: 38, rotation: 0, opacity: 100, easing: 'ease-in-out' },
+          { id: 'kf_d2_4', time: 3.2, x: 495, y: -175, scale: 34, rotation: 0, opacity: 0, easing: 'cubic-out' },
         ],
         transitionIn: 'soft-dissolve',
         transitionInDuration: 0.35,
@@ -287,7 +289,7 @@ export function createDemoStage2LiveLinkProject(): ProjectDocument {
         transitionEasing: 'ease-in-out',
         activePluginIds: [],
         semanticRole: 'b-roll',
-        agentNotes: 'Overlay B-Roll V2 beranimasi keyframe dengan crop rapi di sisi kanan atas.',
+        agentNotes: 'Overlay video B-Roll V2 (jarum kronograf berdetak aktif) dengan keyframe dan crop rapi.',
       },
       {
         id: 'demo2_c1_grade',
@@ -358,8 +360,8 @@ export function createDemoStage2LiveLinkProject(): ProjectDocument {
         trackId: 'track-t1',
         type: 'text',
         name: 'Lower Third Pembicara',
-        startTime: 2.6,
-        duration: 3.4,
+        startTime: 2.25,
+        duration: 2.15,
         trimIn: 0,
         speed: 1,
         transform: { ...DEFAULT_TRANSFORM },
@@ -503,7 +505,7 @@ export function createDemoAuditWorkshopProject(): ProjectDocument {
     schemaVersion: '1.0.0',
     id: DEMO_AUDIT_WORKSHOP_ID,
     name: 'Demo · Latihan Audit & Perbaikan',
-    updatedAt: '2026-02-03T00:00:00.000Z',
+    updatedAt: '2026-03-03T00:00:00.000Z',
     settings: {
       resolutionId: '4k-uhd',
       fps: 30,
@@ -518,7 +520,7 @@ export function createDemoAuditWorkshopProject(): ProjectDocument {
         id: 'audit_v1_1',
         trackId: 'track-v1',
         type: 'video',
-        name: 'Adegan 1 · Pembuka Pegunungan',
+        name: 'Adegan 1 · Asap Kawah Bromo',
         mediaId: 'media-bromo',
         startTime: 0,
         duration: 3.5,
@@ -530,7 +532,6 @@ export function createDemoAuditWorkshopProject(): ProjectDocument {
         transitionOut: 'none',
         transitionOutDuration: 0,
         transitionEasing: 'ease-in-out',
-        kenBurns: { enabled: true, startScale: 100, endScale: 106, panX: 0, panY: -8 },
         activePluginIds: [],
       },
       // Intentional 1.0s gap (3.5s – 4.5s) for V1_TIMELINE_GAP auto-fix demo
@@ -542,7 +543,7 @@ export function createDemoAuditWorkshopProject(): ProjectDocument {
         mediaId: 'media-watch-macro',
         startTime: 4.5,
         duration: 4.0,
-        trimIn: 0,
+        trimIn: 0.5,
         speed: 1,
         transform: { ...DEFAULT_TRANSFORM },
         transitionIn: 'cross-dissolve',
@@ -550,18 +551,17 @@ export function createDemoAuditWorkshopProject(): ProjectDocument {
         transitionOut: 'none',
         transitionOutDuration: 0,
         transitionEasing: 'ease-in-out',
-        kenBurns: { enabled: true, startScale: 102, endScale: 108, panX: 8, panY: 0 },
         activePluginIds: [],
       },
       {
         id: 'audit_v1_3',
         trackId: 'track-v1',
         type: 'video',
-        name: 'Adegan 3 · Penutup Skyline Kota',
-        mediaId: 'media-skyline-aerial',
+        name: 'Adegan 3 · Hujan Kota Malam',
+        mediaId: 'media-city',
         startTime: 8.5,
         duration: 2.0,
-        trimIn: 0,
+        trimIn: 0.5,
         speed: 1,
         transform: { ...DEFAULT_TRANSFORM },
         transitionIn: 'cross-dissolve',
@@ -569,7 +569,6 @@ export function createDemoAuditWorkshopProject(): ProjectDocument {
         transitionOut: 'dip-black',
         transitionOutDuration: 0.5,
         transitionEasing: 'ease-in-out',
-        kenBurns: { enabled: true, startScale: 105, endScale: 100, panX: -10, panY: 0 },
         activePluginIds: [],
       },
       {
@@ -726,20 +725,39 @@ export function createSeedDemoProjects(): ProjectDocument[] {
   ];
 }
 
+const BUILTIN_MEDIA_MAP = new Map(INITIAL_MEDIA_ASSETS.map((m) => [m.id, m]));
+
 function mergeBuiltInMedia(doc: ProjectDocument): ProjectDocument {
-  const existingIds = new Set(doc.media.map((m) => m.id));
+  let changed = false;
+  const existingIds = new Set<string>();
+  const upgradedMedia = doc.media.map((m) => {
+    existingIds.add(m.id);
+    const builtIn = BUILTIN_MEDIA_MAP.get(m.id);
+    if (
+      builtIn &&
+      !m.isUserUploaded &&
+      (m.kind !== builtIn.kind || m.url !== builtIn.url || m.posterUrl !== builtIn.posterUrl)
+    ) {
+      changed = true;
+      return { ...builtIn };
+    }
+    return m;
+  });
+
   const missingBuiltIns = INITIAL_MEDIA_ASSETS.filter((m) => !existingIds.has(m.id)).map((m) => ({
     ...m,
   }));
-  if (missingBuiltIns.length === 0) return doc;
+  if (!changed && missingBuiltIns.length === 0) return doc;
+
   return {
     ...doc,
-    media: [...doc.media, ...missingBuiltIns],
+    media: [...upgradedMedia, ...missingBuiltIns],
   };
 }
 
 export function loadSavedProjects(): ProjectDocument[] {
   const seeds = createSeedDemoProjects();
+  const seedById = new Map(seeds.map((s) => [s.id, s]));
   if (typeof window === 'undefined') return seeds;
 
   try {
@@ -751,6 +769,7 @@ export function loadSavedProjects(): ProjectDocument[] {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return seeds;
 
+    let upgradedAny = false;
     const valid = parsed
       .filter(
         (item): item is ProjectDocument =>
@@ -761,11 +780,14 @@ export function loadSavedProjects(): ProjectDocument[] {
           Array.isArray(item.tracks)
       )
       .map((item) => {
-        // Automatically upgrade untouched legacy Stage 1 seed to the refreshed version
-        if (item.id === SEED_STAGE1_PROJECT_ID && item.updatedAt === LEGACY_STAGE1_TIMESTAMP) {
-          return createSeedStage1Project();
+        // Automatically upgrade untouched earlier demo seeds to real-video MP4 timelines
+        if (SEED_DEMO_PROJECT_IDS.has(item.id) && UPGRADABLE_SEED_TIMESTAMPS.has(item.updatedAt)) {
+          upgradedAny = true;
+          return seedById.get(item.id) ?? createSeedStage1Project();
         }
-        return mergeBuiltInMedia(item);
+        const refreshed = mergeBuiltInMedia(item);
+        if (refreshed !== item) upgradedAny = true;
+        return refreshed;
       });
 
     if (valid.length === 0) return seeds;
@@ -775,7 +797,7 @@ export function loadSavedProjects(): ProjectDocument[] {
     const missingSeeds = seeds.filter((seed) => !existingIds.has(seed.id));
     const merged = [...valid, ...missingSeeds].slice(0, MAX_SAVED_PROJECTS);
 
-    if (missingSeeds.length > 0) {
+    if (missingSeeds.length > 0 || upgradedAny) {
       window.localStorage.setItem(PROJECT_LIBRARY_STORAGE_KEY, JSON.stringify(merged));
     }
 

@@ -459,17 +459,37 @@ function renderVideoClip(
     if (media.kind === 'video') {
       const videoEl = cache.videos.get(media.id);
       if (videoEl && videoEl.readyState >= 2) {
-        const targetVideoTime =
-          (clip.trimIn + localTime * clip.speed) % Math.max(0.5, videoEl.duration || media.duration);
-        if (!isPlaying && Math.abs(videoEl.currentTime - targetVideoTime) > 0.08) {
+        const videoLen =
+          Number.isFinite(videoEl.duration) && videoEl.duration > 0.2
+            ? videoEl.duration
+            : Math.max(0.5, media.duration);
+        const targetVideoTime = (clip.trimIn + localTime * clip.speed) % videoLen;
+        const drift = Math.abs(videoEl.currentTime - targetVideoTime);
+        if (
+          (!isPlaying && drift > 0.04 && !videoEl.seeking) ||
+          (isPlaying && (videoEl.paused || drift > 0.35) && !videoEl.seeking)
+        ) {
           try {
             videoEl.currentTime = targetVideoTime;
           } catch {
             // Ignore seek race on unloaded stream
           }
         }
-        drawCoverElement(ctx, videoEl, videoEl.videoWidth || 1920, videoEl.videoHeight || 1080, width, height);
+        drawCoverElement(
+          ctx,
+          videoEl,
+          videoEl.videoWidth || media.width || 1280,
+          videoEl.videoHeight || media.height || 720,
+          width,
+          height
+        );
         drewMedia = true;
+      } else {
+        const posterImg = cache.images.get(media.id);
+        if (posterImg && posterImg.complete && posterImg.naturalWidth > 0) {
+          drawCoverElement(ctx, posterImg, posterImg.naturalWidth, posterImg.naturalHeight, width, height);
+          drewMedia = true;
+        }
       }
     } else {
       const imgEl = cache.images.get(media.id);

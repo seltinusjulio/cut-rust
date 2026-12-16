@@ -38,6 +38,7 @@ import {
   addOrUpdateMarker,
   convertProjectToTemplate,
   copyClipsToClipboard,
+  evaluateActiveClipsAtTime,
   findAdjacentMarkerTime,
   getTimelineDuration,
   instantiateTemplateToProject,
@@ -82,6 +83,9 @@ import { RustCutAudioEngine } from './engine/webAudioPlayer';
 import {
   createNestedProjectClip,
   evaluateAudioClipsWithNested,
+  getProjectContentDuration,
+  MAX_NEST_DEPTH,
+  resolveLinkedProject,
   syncProjectLinkedClips,
   wouldCreateProjectCycle,
 } from './engine/nestedProjectEngine';
@@ -987,6 +991,64 @@ export default function App() {
         });
       }
       return audioAsset;
+    }
+
+    if (isVideo && typeof document !== 'undefined') {
+      const probeVid = document.createElement('video');
+      probeVid.muted = true;
+      probeVid.playsInline = true;
+      probeVid.preload = 'metadata';
+      probeVid.src = url;
+      probeVid.onloadedmetadata = () => {
+        const dur =
+          Number.isFinite(probeVid.duration) && probeVid.duration > 0.2
+            ? roundPrecision(probeVid.duration, 2)
+            : 6;
+        const w = probeVid.videoWidth || 1920;
+        const h = probeVid.videoHeight || 1080;
+        const seekAt = Math.min(0.35, dur * 0.25);
+        const finalizeProbe = (posterUrl?: string) => {
+          setHistory((prev) =>
+            replacePresent(prev, {
+              ...prev.present,
+              media: prev.present.media.map((m) =>
+                m.id === assetId
+                  ? {
+                      ...m,
+                      duration: dur,
+                      width: w,
+                      height: h,
+                      ...(posterUrl ? { posterUrl } : {}),
+                    }
+                  : m
+              ),
+            })
+          );
+        };
+        probeVid.onseeked = () => {
+          try {
+            const c = document.createElement('canvas');
+            const thumbW = 320;
+            const thumbH = Math.max(90, Math.round((thumbW * h) / Math.max(1, w)));
+            c.width = thumbW;
+            c.height = thumbH;
+            const cctx = c.getContext('2d');
+            if (cctx) {
+              cctx.drawImage(probeVid, 0, 0, thumbW, thumbH);
+              finalizeProbe(c.toDataURL('image/jpeg', 0.8));
+              return;
+            }
+          } catch {
+            // ignore poster capture error
+          }
+          finalizeProbe();
+        };
+        try {
+          probeVid.currentTime = seekAt;
+        } catch {
+          finalizeProbe();
+        }
+      };
     }
 
     return {
@@ -2308,8 +2370,67 @@ export default function App() {
       const renderEnd = clamp(options.endTime, renderStart + 0.1, totalDuration);
       const renderSpan = Math.max(0.1, renderEnd - renderStart);
 
+      const syncVideosAtTime = async (targetTime: number) => {
+        const seeks: Promise<void>[] = [];
+        const walk = (
+          doc: ProjectDocument,
+          docTime: number,
+          visited: Set<string>,
+          depth: number
+        ) => {
+          const { videoClips } = evaluateActiveClipsAtTime(doc.tracks, doc.clips, docTime);
+          for (const clip of videoClips) {
+            const localTime = Math.max(0, docTime - clip.startTime);
+            if (clip.linkedProjectId && depth < MAX_NEST_DEPTH) {
+              const sub = resolveLinkedProject(clip, linkedProjectsMap);
+              if (sub && !visited.has(sub.id)) {
+                const subDur = Math.max(0.2, getProjectContentDuration(sub.clips));
+                const subTime = clamp(clip.trimIn + localTime * clip.speed, 0, subDur);
+                const nextVisited = new Set(visited);
+                nextVisited.add(sub.id);
+                walk(sub, subTime, nextVisited, depth + 1);
+              }
+            } else if (clip.mediaId) {
+              const asset = doc.media.find((m) => m.id === clip.mediaId);
+              if (asset?.kind === 'video') {
+                const vid = mediaCacheRef.current.videos.get(asset.id);
+                if (vid && vid.readyState >= 1) {
+                  const vDur =
+                    Number.isFinite(vid.duration) && vid.duration > 0.2
+                      ? vid.duration
+                      : Math.max(0.5, asset.duration);
+                  const tv = (clip.trimIn + localTime * clip.speed) % vDur;
+                  if (Math.abs(vid.currentTime - tv) > 0.04) {
+                    seeks.push(
+                      new Promise<void>((resolve) => {
+                        let settled = false;
+                        const finish = () => {
+                          if (settled) return;
+                          settled = true;
+                          resolve();
+                        };
+                        vid.addEventListener('seeked', finish, { once: true });
+                        window.setTimeout(finish, 80);
+                        try {
+                          vid.currentTime = tv;
+                        } catch {
+                          finish();
+                        }
+                      })
+                    );
+                  }
+                }
+              }
+            }
+          }
+        };
+        walk(project, targetTime, new Set([project.id]), 0);
+        if (seeks.length > 0) await Promise.all(seeks);
+      };
+
       try {
         for (let tSec = renderStart; tSec <= renderEnd; tSec += stepSec) {
+          await syncVideosAtTime(tSec);
           renderFrameToCanvas(
             ctx,
             dims.width,

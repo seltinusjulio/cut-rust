@@ -32,7 +32,13 @@ import {
 import { clamp, formatTimecode, roundPrecision } from '../engine/timecode';
 import { formatDb, type StereoMeterReading } from '../engine/audioEngine';
 import { evaluateTransformAtLocalTime } from '../engine/keyframeEngine';
-import { collectReferencedMediaAssets } from '../engine/nestedProjectEngine';
+import {
+  collectReferencedMediaAssets,
+  getProjectContentDuration,
+  MAX_NEST_DEPTH,
+  resolveLinkedProject,
+} from '../engine/nestedProjectEngine';
+import { evaluateActiveClipsAtTime } from '../engine/timelineEngine';
 
 interface PreviewMonitorProps {
   project: ProjectDocument;
@@ -136,8 +142,25 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
   }, [selectedClip, currentTime]);
 
   const shouldComputeHistogram = selectedClip?.type === 'color';
+  const drawLatestRef = useRef<() => void>(() => {});
+  const isMountedRef = useRef(true);
 
-  // Preload project media into cache and render on-demand
+  useEffect(() => {
+    isMountedRef.current = true;
+    const cache = mediaCacheRef.current;
+    return () => {
+      isMountedRef.current = false;
+      for (const vid of cache.videos.values()) {
+        try {
+          if (!vid.paused) vid.pause();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, [mediaCacheRef]);
+
+  // Preload project media into cache, synchronize active HTMLVideoElements, and render canvas
   useEffect(() => {
     const cache = mediaCacheRef.current;
     let mounted = true;
@@ -156,7 +179,7 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
     let histRafId = 0;
 
     const triggerDraw = () => {
-      if (!mounted) return;
+      if (!mounted || !isMountedRef.current) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -185,7 +208,7 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
             if (histRafId) window.cancelAnimationFrame(histRafId);
             histRafId = window.requestAnimationFrame(() => {
               histRafId = 0;
-              if (mounted) {
+              if (mounted && isMountedRef.current) {
                 onHistogramChangeRef.current(nextHist);
               }
             });
@@ -194,22 +217,153 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
       }
     };
 
+    drawLatestRef.current = triggerDraw;
+
     const allMediaAssets = collectReferencedMediaAssets(project, linkedProjects);
     for (const asset of allMediaAssets) {
-      if (asset.kind === 'image' && !cache.images.has(asset.id)) {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => triggerDraw();
-        img.src = asset.url;
-        cache.images.set(asset.id, img);
-      } else if (asset.kind === 'video' && !cache.videos.has(asset.id)) {
-        const vid = document.createElement('video');
-        vid.muted = true;
-        vid.playsInline = true;
-        vid.preload = 'auto';
-        vid.src = asset.url;
-        vid.onloadeddata = () => triggerDraw();
-        cache.videos.set(asset.id, vid);
+      if (asset.kind === 'image') {
+        const existingImg = cache.images.get(asset.id);
+        if (!existingImg || existingImg.dataset.assetUrl !== asset.url) {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.dataset.assetUrl = asset.url;
+          img.onload = () => drawLatestRef.current();
+          img.src = asset.url;
+          cache.images.set(asset.id, img);
+        }
+      } else if (asset.kind === 'video') {
+        if (asset.posterUrl) {
+          const existingPoster = cache.images.get(asset.id);
+          if (!existingPoster || existingPoster.dataset.assetUrl !== asset.posterUrl) {
+            const posterImg = new Image();
+            posterImg.crossOrigin = 'anonymous';
+            posterImg.dataset.assetUrl = asset.posterUrl;
+            posterImg.onload = () => drawLatestRef.current();
+            posterImg.src = asset.posterUrl;
+            cache.images.set(asset.id, posterImg);
+          }
+        }
+        const existingVid = cache.videos.get(asset.id);
+        if (!existingVid || existingVid.dataset.assetUrl !== asset.url) {
+          if (existingVid) {
+            try {
+              existingVid.pause();
+            } catch {
+              // ignore
+            }
+          }
+          const vid = document.createElement('video');
+          vid.muted = true;
+          vid.playsInline = true;
+          vid.loop = true;
+          vid.preload = 'auto';
+          vid.crossOrigin = 'anonymous';
+          vid.dataset.assetUrl = asset.url;
+          vid.onloadeddata = () => drawLatestRef.current();
+          vid.onseeked = () => drawLatestRef.current();
+          vid.src = asset.url;
+          cache.videos.set(asset.id, vid);
+        }
+      }
+    }
+
+    // Collect currently visible video media targets (including nested Live Link timelines)
+    const activeTargets = new Map<string, { targetVideoTime: number; speed: number }>();
+    const collectActiveVideos = (
+      doc: ProjectDocument,
+      docTime: number,
+      speedMult: number,
+      visited: Set<string>,
+      depth: number
+    ) => {
+      const { videoClips } = evaluateActiveClipsAtTime(doc.tracks, doc.clips, docTime);
+      for (const activeClip of videoClips) {
+        const localTime = Math.max(0, docTime - activeClip.startTime);
+        if (activeClip.linkedProjectId && depth < MAX_NEST_DEPTH) {
+          const subProject = resolveLinkedProject(activeClip, linkedProjects);
+          if (subProject && !visited.has(subProject.id)) {
+            const subDuration = Math.max(0.2, getProjectContentDuration(subProject.clips));
+            const subTime = clamp(activeClip.trimIn + localTime * activeClip.speed, 0, subDuration);
+            const nextVisited = new Set(visited);
+            nextVisited.add(subProject.id);
+            collectActiveVideos(subProject, subTime, speedMult * activeClip.speed, nextVisited, depth + 1);
+          }
+        } else if (activeClip.mediaId) {
+          const mediaAsset = doc.media.find((m) => m.id === activeClip.mediaId);
+          if (mediaAsset?.kind === 'video') {
+            const videoEl = cache.videos.get(mediaAsset.id);
+            const durationSec =
+              videoEl && Number.isFinite(videoEl.duration) && videoEl.duration > 0.2
+                ? videoEl.duration
+                : Math.max(0.5, mediaAsset.duration);
+            const targetVideoTime =
+              (activeClip.trimIn + localTime * activeClip.speed) % durationSec;
+            activeTargets.set(mediaAsset.id, {
+              targetVideoTime,
+              speed: speedMult * activeClip.speed,
+            });
+          }
+        }
+      }
+    };
+    collectActiveVideos(project, currentTime, 1, new Set([project.id]), 0);
+
+    // Sync active video elements (play forward smoothly, pause & frame-seek when paused/reverse)
+    for (const [mediaId, vid] of cache.videos.entries()) {
+      const target = activeTargets.get(mediaId);
+      if (!target) {
+        if (!vid.paused) {
+          try {
+            vid.pause();
+          } catch {
+            // ignore
+          }
+        }
+        continue;
+      }
+
+      if (isPlaying && playbackRate > 0) {
+        const desiredRate = clamp(target.speed * playbackRate, 0.25, 4);
+        if (Math.abs(vid.playbackRate - desiredRate) > 0.01) {
+          try {
+            vid.playbackRate = desiredRate;
+          } catch {
+            // ignore unsupported playbackRate
+          }
+        }
+        if (
+          vid.readyState >= 1 &&
+          !vid.seeking &&
+          Math.abs(vid.currentTime - target.targetVideoTime) > 0.24
+        ) {
+          try {
+            vid.currentTime = target.targetVideoTime;
+          } catch {
+            // ignore seek race
+          }
+        }
+        if (vid.paused) {
+          void vid.play().catch(() => {});
+        }
+      } else {
+        if (!vid.paused) {
+          try {
+            vid.pause();
+          } catch {
+            // ignore
+          }
+        }
+        if (
+          vid.readyState >= 1 &&
+          !vid.seeking &&
+          Math.abs(vid.currentTime - target.targetVideoTime) > 0.04
+        ) {
+          try {
+            vid.currentTime = target.targetVideoTime;
+          } catch {
+            // ignore seek race
+          }
+        }
       }
     }
 
@@ -224,11 +378,14 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
     plugins,
     currentTime,
     isPlaying,
+    playbackRate,
     canvasWidth,
     canvasHeight,
     lutSplitEnabled,
     lutSplitRatio,
     shouldComputeHistogram,
+    canvasRef,
+    mediaCacheRef,
   ]);
 
   // Non-passive native wheel listener for frame-accurate scrub & Ctrl+Wheel clip scaling

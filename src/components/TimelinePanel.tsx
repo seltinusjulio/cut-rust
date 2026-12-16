@@ -1330,11 +1330,12 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                           clipDropHighlight?.clipId === clip.id ? clipDropHighlight.mode : null;
                         const asset = clip.mediaId ? mediaMap.get(clip.mediaId) : undefined;
                         const isNestedClip = Boolean(clip.linkedProjectId);
+                        const thumbUrl =
+                          asset?.kind === 'image' ? asset.url : asset?.posterUrl;
                         const hasThumbStrip =
                           !isNestedClip &&
                           clip.type === 'video' &&
-                          asset?.kind === 'image' &&
-                          Boolean(asset.url);
+                          Boolean(thumbUrl);
                         const isAudioClip = clip.type === 'audio';
                         const audioCfg = isAudioClip ? (clip.audio ?? DEFAULT_AUDIO_CONFIG) : null;
                         const waveformPeaks = isAudioClip ? asset?.waveformPeaks : undefined;
@@ -1564,12 +1565,12 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                             )}
 
                             {/* Tiled Filmstrip Frame Thumbnails for Video Clips */}
-                            {hasThumbStrip && asset && (
+                            {hasThumbStrip && thumbUrl && (
                               <div
                                 aria-hidden="true"
                                 className="absolute inset-0 opacity-65 dark:opacity-55 pointer-events-none"
                                 style={{
-                                  backgroundImage: `url("${asset.url}")`,
+                                  backgroundImage: `url("${thumbUrl}")`,
                                   backgroundRepeat: 'repeat-x',
                                   backgroundSize: 'auto 100%',
                                   backgroundPosition: 'left center',

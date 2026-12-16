@@ -160,6 +160,7 @@ export interface MediaAsset {
   name: string;
   kind: 'image' | 'video' | 'audio';
   url: string;
+  posterUrl?: string;
   width: number;
   height: number;
   duration: number;

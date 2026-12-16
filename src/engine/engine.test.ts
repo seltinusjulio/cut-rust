@@ -1845,5 +1845,34 @@ test('seeded showcase demo projects validate Stage 2 Live Link cleanly and resol
   assert.equal(after.infoCount, 0);
 });
 
+test('all built-in visual media assets are genuine MP4 videos on disk with poster thumbnails', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { INITIAL_MEDIA_ASSETS } = await import('../data/presets');
+
+  const visualAssets = INITIAL_MEDIA_ASSETS.filter((m) => m.kind !== 'audio');
+  assert.equal(visualAssets.length, 12);
+  for (const asset of visualAssets) {
+    assert.equal(asset.kind, 'video', `${asset.id} must be kind 'video'`);
+    assert.ok(asset.url.startsWith('/videos/') && asset.url.endsWith('.mp4'), `${asset.id} url must be MP4`);
+    assert.ok(Boolean(asset.posterUrl), `${asset.id} must include posterUrl`);
+    const diskPath = path.resolve(process.cwd(), 'public', asset.url.slice(1));
+    assert.ok(fs.existsSync(diskPath), `MP4 file missing on disk: ${diskPath}`);
+    assert.ok(fs.statSync(diskPath).size > 100_000, `MP4 file too small: ${diskPath}`);
+  }
+
+  // Demo projects should showcase native video motion without synthetic still-image Ken Burns zoom
+  const demos = createSeedDemoProjects();
+  for (const demo of demos) {
+    const videoClips = demo.clips.filter((c) => c.type === 'video' && c.mediaId);
+    assert.ok(videoClips.length >= 2);
+    for (const clip of videoClips) {
+      assert.equal(Boolean(clip.kenBurns?.enabled), false, `${demo.id}:${clip.id} should play pure video without Ken Burns zoom`);
+      const media = demo.media.find((m) => m.id === clip.mediaId);
+      assert.equal(media?.kind, 'video', `${demo.id}:${clip.id} media must be video`);
+    }
+  }
+});
+
 
 
